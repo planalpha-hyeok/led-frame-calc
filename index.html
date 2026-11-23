@@ -218,7 +218,7 @@
   <div class="card topbar no-print"><img class="logo" src="icons/icon-192.png" alt=""><div class="ttl"><h1>LED 프레임 파이프 계산기</h1><small class="author">가이드삼정 김성혁</small></div><button class="icon-btn" data-act="theme" id="themeBtn" aria-label="밝기 모드 전환"></button></div>
   <div id="printHead" class="print-only print-head"></div>
   <div class="tabs">
-    <button class="tab" data-act="mode" data-mode="chain">면 조합<br><small>평면 · ㄱ · ㄷ · 천장/바닥</small></button>
+    <button class="tab" data-act="mode" data-mode="chain">면 조합<br><small>평면 · ㄱ · ㄷ · ㅁ · 천장/바닥</small></button>
     <button class="tab" data-act="mode" data-mode="arc">곡면<br><small>플렉시블 · 꺾음</small></button>
   </div>
   <div id="toolbar" class="no-print"></div>
@@ -253,6 +253,8 @@
       <li><b>벽 길이</b>는 코너에서 코너까지 <b>마감 전 벽면</b>끼리 잰 길이입니다.</li>
       <li>세로 단 구성은 원래처럼 <b>상단 → 하단</b> 순서로 넣습니다.</li>
       <li>"+ 오른쪽에 면 추가"로 면을 늘리면 사이에 코너가 하나 생깁니다.</li>
+      <li><b>ㅁ 모양</b>(실내 4면 / 기둥 4면)은 프리셋으로 고릅니다. 4면을 한 바퀴 입력하고, 4번째 면 다음 코너가 1번 면과 만납니다. 마주 보는 면의 벽 길이가 다르면 경고가 나옵니다.</li>
+      <li>ㅁ의 시공 순서는 <b>코너 마감 방식</b>으로 정해집니다. 코너를 덮는 면이 먼저, 맞대는 면이 나중입니다. 양쪽 이웃이 모두 먼저 설치되는 면(마지막에 끼우는 면)은 "양쪽이 막힌 면의 남는 길이"에서 <b>양쪽에 반씩 / 왼쪽 코너에 맞춤 / 오른쪽 코너에 맞춤</b> 중에 고릅니다.</li>
     </ul>
 
     <h4>5. 코너 종류</h4>
@@ -330,6 +332,7 @@
 
     <h4>업데이트 내역</h4>
     <ul>
+      <li><b>v2.10</b>: ㅁ 모양 추가 (실내 4면 · 기둥 4면 감싸기), 마지막에 끼우는 면의 남는 길이 정리 방식 선택, 마주 보는 면 길이 차이 경고</li>
       <li><b>v2.9</b>: 용어 정리(개구부→마감 면, 자유단→벽 없음, 조인트→이음부, 먹매김→표시 등), 표의 강조값을 파이프 중심 → 가까운 파이프 면으로 변경, 곡면은 파이프 앞쪽 두 모서리 좌표로 표시(기준선도 모서리 기준), 끝단 파이프를 스크린 끝에서 10mm 안쪽으로 들임(입력 칸), 파이프 1본 길이도 양끝 들임만큼 짧게</li>
       <li><b>v2.8.1</b>: 곡면 표시 표에 파이프 방향 각도(기준선 대비) 추가</li>
       <li><b>v2.8</b>: 화면 디자인 정리 (iOS 스타일 카드·세그먼트 탭·선 아이콘, 결과 요약 목록형, 표 가로 스크롤 · No. 열 고정, 줄자 기준 숫자 파랑)</li>
@@ -405,6 +408,7 @@ function mkSlab(on, depth, cols, rows) {
 function chainBase() {
   return {
     startEnd: 'free', endEnd: 'free', bottomEnd: 'free', topEnd: 'free', base: 'auto',
+    closed: false, closeFit: 'split', // closed = ㅁ (마지막 면이 첫 면과 코너로 만남)
     faces: [], corners: [],
     ceil: mkSlab(false, 2500, [it(500, 6)], [it(500, 4)]),
     floor: mkSlab(false, 2500, [it(500, 6)], [it(500, 4)]),
@@ -449,6 +453,21 @@ const PRESETS = {
     ch.corners = [{ type: 'out', method: 'A' }];
     return { common: { depthMode: 'surface' }, chain: ch };
   } },
+  // ㅁ: 정면·뒷벽이 양쪽 코너를 덮고(먼저 시공), 좌·우측벽이 양쪽에 맞댐(나중에 끼움)
+  O: { label: 'ㅁ 실내 4면', make() {
+    const ch = chainBase(); ch.closed = true;
+    ch.faces = [mkFace('좌측벽', 2280, 2700, [it(500, 4)], [it(500, 5)]), mkFace('정면', 3270, 2700, [it(500, 6)], [it(500, 5)]),
+      mkFace('우측벽', 2280, 2700, [it(500, 4)], [it(500, 5)]), mkFace('뒷벽', 3270, 2700, [it(500, 6)], [it(500, 5)])];
+    ch.corners = [{ type: 'in', method: 'B' }, { type: 'in', method: 'A' }, { type: 'in', method: 'B' }, { type: 'in', method: 'A' }];
+    return { common: { depthMode: 'surface' }, chain: ch };
+  } },
+  OC: { label: 'ㅁ 기둥 4면 (외측)', make() {
+    const ch = chainBase(); ch.closed = true;
+    ch.faces = [mkFace('A면', 720, 2700, [it(500, 2)], [it(500, 5)]), mkFace('B면', 842, 2700, [it(500, 2)], [it(500, 5)]),
+      mkFace('C면', 720, 2700, [it(500, 2)], [it(500, 5)]), mkFace('D면', 842, 2700, [it(500, 2)], [it(500, 5)])];
+    ch.corners = [{ type: 'out', method: 'A' }, { type: 'out', method: 'B' }, { type: 'out', method: 'A' }, { type: 'out', method: 'B' }];
+    return { common: { depthMode: 'surface' }, chain: ch };
+  } },
 };
 const DEFAULT_COMMON = { pipe: 50, t: 61, depthMode: 'recess', D: 120, adj: -2, standoff: 29, shift: 0, tol: 2, pitch: 2.5, ovPx: 2, tape: 5500, endIn: 10 };
 // 내측 코너에서 덮는 면이 맞대는 면 앞면 뒤로 겹치는 길이 (픽셀 피치 × 픽셀 수, 스크린 두께 이하)
@@ -458,7 +477,7 @@ function defaultState() {
   const p = PRESETS.flat.make();
   return { mode: 'chain', common: { ...DEFAULT_COMMON, ...p.common }, chain: p.chain, arc: clone(DEFAULT_ARC) };
 }
-const APP_VERSION = '2.9';
+const APP_VERSION = '2.10';
 const LS_KEY = 'ledFrameCalc.v2';
 const LS_PROJ = 'ledFrameCalc.projects';
 // 저장본/공유본을 현재 구조에 맞게 보정
@@ -473,7 +492,9 @@ function normalizeState(s) {
   s.chain = { ...chainBase(), ...s.chain };
   if (s.chain.base == null) s.chain.base = 'auto';
   if (!Array.isArray(s.chain.faces) || !s.chain.faces.length) s.chain = d.chain;
-  while (s.chain.corners.length < s.chain.faces.length - 1) s.chain.corners.push({ type: 'in', method: 'A' });
+  s.chain.closed = !!s.chain.closed && s.chain.faces.length >= 3;
+  if (!['split', 'start', 'end'].includes(s.chain.closeFit)) s.chain.closeFit = 'split';
+  while (s.chain.corners.length < s.chain.faces.length - (s.chain.closed ? 0 : 1)) s.chain.corners.push({ type: 'in', method: 'A' });
   s.projectName = s.projectName || '';
   return s;
 }
@@ -633,14 +654,22 @@ function computeChain(st) {
   const Tc = ownT(ch.ceil, c), Tf = ownT(ch.floor, c);
   const base = { pipe, shift, tol, endIn };
   const out = { T: commonT(c), faces: [], slabs: [] };
+  const closed = !!ch.closed && n >= 3;
+  const cp = closed ? closedPlan(ch) : null;
+  // 이웃 면 번호 (ㅁ이면 처음과 끝이 이어짐, 없으면 -1)
+  const prevOf = i => i > 0 ? i - 1 : (closed ? n - 1 : -1);
+  const nextOf = i => i < n - 1 ? i + 1 : (closed ? 0 : -1);
+  const cornerBefore = i => (i - 1 + n) % n; // 면 i 시작쪽 코너 번호 (코너 i = 면 i 와 면 i+1 사이)
 
   faces.forEach((fc, i) => {
-    const prev = faces[i - 1], next = faces[i + 1];
-    const sS = i === 0 ? { kind: ch.startEnd } : cornerSpec(ch.corners[i - 1], 'B', Ts[i - 1], t, prev.name, ov);
-    const sE = i === n - 1 ? { kind: ch.endEnd } : cornerSpec(ch.corners[i], 'A', Ts[i + 1], t, next.name, ov);
+    const pi = prevOf(i), ni = nextOf(i), prev = faces[pi], next = faces[ni];
+    const sS = pi < 0 ? { kind: ch.startEnd } : cornerSpec(ch.corners[cornerBefore(i)], 'B', Ts[pi], t, prev.name, ov);
+    const sE = ni < 0 ? { kind: ch.endEnd } : cornerSpec(ch.corners[i], 'A', Ts[ni], t, next.name, ov);
+    // ㅁ: 배치 '자동'이면 시공 순서에 맞춰 먼저 설치된 이웃 쪽에 붙임
+    const alignA = fc.alignA === 'auto' && cp && !cp.cycle ? cp.plan[i].align : fc.alignA;
     const sB = floorOn ? slabSpec(ch.floor.method, 'wall', Tf, t, '바닥', ov) : { kind: ch.bottomEnd };
     const sT = ceilOn ? slabSpec(ch.ceil.method, 'wall', Tc, t, '천장', ov) : { kind: ch.topEnd };
-    const A = layout1D({ ...base, Lraw: num(fc.L), sizes: expand(fc.cols), sS, sE, align: fc.alignA, manual: fc.manA, names: NAMES_COL });
+    const A = layout1D({ ...base, Lraw: num(fc.L), sizes: expand(fc.cols), sS, sE, align: alignA, manual: fc.manA, names: NAMES_COL });
     const B = layout1D({ ...base, Lraw: num(fc.H), sizes: expand(fc.rows).reverse(), sS: sB, sE: sT, align: fc.alignB, manual: fc.manB, names: NAMES_ROW });
     const endRef = (k, isStart) => k === 'opening' ? (isStart ? '시작쪽 마감 면' : '끝쪽 마감 면') : (isStart ? '시작쪽 바깥 끝' : '끝쪽 바깥 끝');
     out.faces.push({
@@ -649,8 +678,8 @@ function computeChain(st) {
       mainLabel: fc.dir === 'v' ? '세로 파이프 (가로 위치)' : '가로 파이프 (높이 위치)',
       axis: { A: '가로', B: '세로' },
       refs: {
-        aS: i === 0 ? endRef(ch.startEnd, true) : `${prev.name} 코너 벽면`,
-        aE: i === n - 1 ? endRef(ch.endEnd, false) : `${next.name} 코너 벽면`,
+        aS: pi < 0 ? endRef(ch.startEnd, true) : `${prev.name} 코너 벽면`,
+        aE: ni < 0 ? endRef(ch.endEnd, false) : `${next.name} 코너 벽면`,
         bS: floorOn ? '바닥면' : (ch.bottomEnd === 'opening' ? '마감 면 하단' : '바닥 기준'),
         bE: ceilOn ? '천장면' : (ch.topEnd === 'opening' ? '마감 면 상단' : '상단 기준'),
       },
@@ -664,9 +693,10 @@ function computeChain(st) {
     const ref = Math.min(Math.max(0, num(sl.ref)), n - 1);
     const fr = faces[ref];
     let sS, sE;
-    if (ref > 0) sS = ch.corners[ref - 1].type === 'in' ? slabSpec(sl.method, 'slab', Ts[ref - 1], t, faces[ref - 1].name, ov) : { kind: 'free' };
+    const pi = prevOf(ref), ni = nextOf(ref);
+    if (pi >= 0) sS = ch.corners[cornerBefore(ref)].type === 'in' ? slabSpec(sl.method, 'slab', Ts[pi], t, faces[pi].name, ov) : { kind: 'free' };
     else sS = { kind: ch.startEnd };
-    if (ref < n - 1) sE = ch.corners[ref].type === 'in' ? slabSpec(sl.method, 'slab', Ts[ref + 1], t, faces[ref + 1].name, ov) : { kind: 'free' };
+    if (ni >= 0) sE = ch.corners[ref].type === 'in' ? slabSpec(sl.method, 'slab', Ts[ni], t, faces[ni].name, ov) : { kind: 'free' };
     else sE = { kind: ch.endEnd };
     const yS = slabSpec(sl.method, 'slab', Ts[ref], t, fr.name, ov);
     const yE = { kind: sl.frontEnd };
@@ -678,8 +708,8 @@ function computeChain(st) {
       mainLabel: sl.dir === 'a' ? `${fr.name}과 직각 파이프 (가로 위치)` : `${fr.name}과 평행 파이프 (깊이 위치)`,
       axis: { A: '가로', B: '깊이' },
       refs: {
-        aS: ref > 0 ? `${faces[ref - 1].name} 벽면` : '시작 끝 기준점',
-        aE: ref < n - 1 ? `${faces[ref + 1].name} 벽면` : '끝 끝 기준점',
+        aS: prevOf(ref) >= 0 ? `${faces[prevOf(ref)].name} 벽면` : '시작 끝 기준점',
+        aE: nextOf(ref) >= 0 ? `${faces[nextOf(ref)].name} 벽면` : '끝 끝 기준점',
         bS: `${fr.name} 벽면`, bE: sl.frontEnd === 'opening' ? '바깥 마감 면' : '바깥 끝',
       },
       depth: depthInfo(Tsl, t, pipe),
@@ -701,8 +731,50 @@ function baseIndex(ch) {
  *  - 기준 면부터 바깥쪽으로 순서를 매김
  *  - 기준 면이 아닌 면은 '먼저 시공한 이웃 면의 스크린 앞면'을 기준으로 재고,
  *    파이프 번호도 그 코너 쪽에서부터 1번으로 매김 → 오차는 바깥 끝으로 빠짐 */
+/* ㅁ(닫힌 형태) 시공 순서: 코너마다 '덮는 면'이 먼저, '맞대는 면'은 덮는 이웃이 설치된 뒤.
+ *  - 이웃에 맞대지 않는 면 = 기준 면(1순위)
+ *  - 한쪽만 맞대는 면: 그 이웃 스크린 앞면에서 재고, 그쪽 코너에 붙임
+ *  - 양쪽 다 맞대는 면(마지막에 끼우는 면): 남는 길이를 closeFit 대로 정리 */
+function closedPlan(ch) {
+  const n = ch.faces.length, deps = Array.from({ length: n }, () => []);
+  for (let ci = 0; ci < n; ci++) {
+    const cn = ch.corners[ci]; if (!cn || cn.method === 'miter') continue;
+    const a = ci, b = (ci + 1) % n;
+    if (cn.method === 'A') deps[b].push(a); else deps[a].push(b);
+  }
+  const lv = [], seen = []; let cycle = false;
+  const go = i => {
+    if (lv[i]) return lv[i];
+    if (seen[i]) { cycle = true; return 1; }
+    seen[i] = true; const v = 1 + Math.max(0, ...deps[i].map(go)); seen[i] = false;
+    return (lv[i] = v);
+  };
+  for (let i = 0; i < n; i++) go(i);
+  const fit = ch.closeFit || 'split';
+  const plan = deps.map((d, i) => {
+    const prev = (i - 1 + n) % n, next = (i + 1) % n;
+    if (!d.length) return { align: 'auto' };
+    if (d.length === 1) return { toward: d[0], align: d[0] === next ? 'end' : 'start' };
+    return { toward: fit === 'end' ? next : prev, align: fit === 'split' ? 'auto' : fit, both: true };
+  });
+  return { deps, lv, cycle, plan };
+}
 function applyInstallOrder(out, ch, Ts) {
   const n = out.faces.length; if (!n) return;
+  if (ch.closed && n >= 3) {
+    const cp = closedPlan(ch); out.cycle = cp.cycle;
+    out.faces.forEach((fr, i) => {
+      fr.order = cp.cycle ? 1 : cp.lv[i];
+      fr.isBase = cp.cycle || !cp.deps[i].length;
+      if (fr.isBase) return;
+      const p = cp.plan[i], toward = p.toward, fromEnd = toward === (i + 1) % n;
+      const corner = ch.corners[fromEnd ? i : (i - 1 + n) % n], nb = out.faces[toward];
+      fr.measure = { nbName: nb.name, fromEnd, refOff: corner.type === 'in' ? Ts[toward] : -Ts[toward], cornerType: corner.type,
+        coverByBase: true, both: !!p.both, fit: ch.closeFit || 'split' };
+    });
+    out.faces.sort((a, c) => a.order - c.order || a.idx - c.idx);
+    return;
+  }
   const b = baseIndex(ch);
   out.base = b;
   out.faces.forEach((fr, i) => {
@@ -874,7 +946,7 @@ function faceForm(fc, i, n) {
   const p = `chain.faces.${i}`;
   return `<div class="card">
     <div class="face-head"><span class="no">면 ${i + 1}</span>${txtIn(p + '.name', fc.name)}
-      ${n > 1 ? `<button class="btn sm danger" data-act="delFace" data-idx="${i}">면 삭제</button>` : ''}</div>
+      ${n > 1 && !state.chain.closed ? `<button class="btn sm danger" data-act="delFace" data-idx="${i}">면 삭제</button>` : ''}</div>
     ${field('벽 길이 (마감 전 벽면 기준 실측)', numIn(p + '.L', fc.L), 'mm')}
     ${field('높이 (바닥~천장 또는 마감 면)', numIn(p + '.H', fc.H), 'mm')}
     ${field('주 파이프 방향', sel(p + '.dir', fc.dir, [['v', '세로 파이프 (열 이음부)'], ['h', '가로 파이프 (단 이음부)']]))}
@@ -944,7 +1016,7 @@ function cornerFig(cn, A, B) {
       : `<b>${esc(cov)}</b> 스크린이 모서리 밖으로 뻗어 <b>${esc(but)}</b> 스크린 옆면을 가립니다. ${esc(but)} 스크린은 ${esc(cov)} 뒤에 붙습니다.`;
     desc += `<br><span style="color:var(--primary)">밝은 파랑 = 끝까지 가는(덮는) 면</span>`;
     const ch = state.chain, bi = baseIndex(ch), bn = ch.faces[bi]?.name;
-    if (cn.type === 'in' && (bn === A || bn === B) && cov !== bn) desc += `<br><span style="color:var(--warn)">※ 기준 면(${esc(bn)})을 먼저 시공하면 "${esc(bn)} 덮음"이 맞습니다</span>`;
+    if (!ch.closed && cn.type === 'in' && (bn === A || bn === B) && cov !== bn) desc += `<br><span style="color:var(--warn)">※ 기준 면(${esc(bn)})을 먼저 시공하면 "${esc(bn)} 덮음"이 맞습니다</span>`;
   }
   return `<div class="cornerfig"><svg viewBox="0 0 124 124">${g}</svg><div class="desc">${desc}</div></div>`;
 }
@@ -976,18 +1048,23 @@ function chainForm() {
   let h = `<div class="card"><h2>형태 프리셋</h2><div class="presets">
     ${Object.entries(PRESETS).map(([k, p]) => `<button class="btn" data-act="preset" data-key="${k}">${p.label}</button>`).join('')}
     </div><div class="note">프리셋을 누르면 아래 면/코너 구성이 바뀝니다. 수치를 현장 실측값으로 고쳐 쓰세요.</div></div>`;
+  const closed = !!ch.closed;
   h += `<div class="card"><h2>끝단 조건</h2>
-    ${field(`첫 면 왼쪽 끝 (${esc(ch.faces[0]?.name)})`, sel('chain.startEnd', ch.startEnd, END_OPTS))}
+    ${closed
+      ? field('양쪽이 막힌 면의 남는 길이', sel('chain.closeFit', ch.closeFit || 'split', [['split', '양쪽 코너에 반씩 나눔'], ['start', '왼쪽(시작쪽) 코너에 맞춤'], ['end', '오른쪽(끝쪽) 코너에 맞춤']]))
+        + hint('ㅁ에서 양쪽 이웃 면이 먼저 설치된 면(마지막에 끼우는 면)에 적용합니다. 시공 순서는 코너 마감 방식으로 정해집니다 (덮는 면이 먼저).')
+      : `${field(`첫 면 왼쪽 끝 (${esc(ch.faces[0]?.name)})`, sel('chain.startEnd', ch.startEnd, END_OPTS))}
     ${field(`마지막 면 오른쪽 끝 (${esc(ch.faces[n - 1]?.name)})`, sel('chain.endEnd', ch.endEnd, END_OPTS))}
-    ${n > 1 ? field('먼저 시공할 기준 면', sel('chain.base', ch.base ?? 'auto', [['auto', `자동 (${esc(ch.faces[baseIndex(ch)]?.name)})`], ...ch.faces.map((fc, i) => [i, `면 ${i + 1}: ${esc(fc.name)}`])])) + hint('기준 면을 먼저 설치하고, 옆 면은 설치된 스크린 앞면에서부터 잽니다') : ''}
+    ${n > 1 ? field('먼저 시공할 기준 면', sel('chain.base', ch.base ?? 'auto', [['auto', `자동 (${esc(ch.faces[baseIndex(ch)]?.name)})`], ...ch.faces.map((fc, i) => [i, `면 ${i + 1}: ${esc(fc.name)}`])])) + hint('기준 면을 먼저 설치하고, 옆 면은 설치된 스크린 앞면에서부터 잽니다') : ''}`}
     ${ch.floor.on ? '' : field('벽 하단', sel('chain.bottomEnd', ch.bottomEnd, END_OPTS))}
     ${ch.ceil.on ? '' : field('벽 상단', sel('chain.topEnd', ch.topEnd, END_OPTS))}
-    <div class="note">면은 관람자가 화면을 바라볼 때 <b>왼쪽 → 오른쪽</b> 순서로 입력합니다.</div></div>`;
+    <div class="note">${closed ? '면은 화면을 바라볼 때 <b>왼쪽 → 오른쪽</b> 순서로 한 바퀴 입력합니다 (기둥은 바깥에서 볼 때). 마지막 면 다음 코너는 첫 면과 만납니다.' : '면은 관람자가 화면을 바라볼 때 <b>왼쪽 → 오른쪽</b> 순서로 입력합니다.'}</div></div>`;
   ch.faces.forEach((fc, i) => {
     h += faceForm(fc, i, n);
-    if (i < n - 1) h += cornerForm(ch.corners[i], i, fc.name, ch.faces[i + 1].name);
+    if (i < n - 1 || closed) h += cornerForm(ch.corners[i], i, fc.name, ch.faces[(i + 1) % n].name);
   });
-  h += `<button class="btn wide" data-act="addFace">${icon('plus')}오른쪽에 면 추가 (코너)</button>`;
+  h += closed ? `<div class="note" style="text-align:center;margin:-4px 0 14px">ㅁ 모양은 4면 고정입니다. 다른 형태는 위 형태 프리셋에서 고르세요.</div>`
+    : `<button class="btn wide" data-act="addFace">${icon('plus')}오른쪽에 면 추가 (코너)</button>`;
   h += slabForm('ceil', '천장') + slabForm('floor', '바닥');
   return h;
 }
@@ -1118,15 +1195,18 @@ function pipeClashes(R, st) {
   const scr = byIdx.map(fr => { const sg = segs[fr.idx], a = pt(sg, fr.A.x0, fr.T), b = pt(sg, fr.A.x1, fr.T - t);
     return { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) }; });
   const ov = (a, b) => [Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)];
-  for (let i = 0; i < boxes.length; i++) [i - 1, i + 1].filter(j => j >= 0 && j < boxes.length).forEach(j => boxes[i].forEach(a => {
+  const N = boxes.length, closed = !!st.chain.closed && N >= 3;
+  const nbs = i => closed ? [...new Set([(i - 1 + N) % N, (i + 1) % N])] : [i - 1, i + 1].filter(j => j >= 0 && j < N);
+  for (let i = 0; i < N; i++) nbs(i).forEach(j => boxes[i].forEach(a => {
     const [ox, oy] = ov(a, scr[j]);
     if (ox > 0.5 && oy > 0.5) out.push({ lv: 'err', tx: `${byIdx[i].name} ${pl(a.k)}가 ${byIdx[j].name} 스크린(캐비넷) 자리와 겹침 (${f(ox)}×${f(oy)}mm)` });
   }));
-  for (let i = 0; i < boxes.length - 1; i++) {
-    boxes[i].forEach(a => boxes[i + 1].forEach(b => {
+  for (let i = 0; i < (closed ? N : N - 1); i++) {
+    const j = (i + 1) % N;
+    boxes[i].forEach(a => boxes[j].forEach(b => {
       const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-      if (ox > pipe - 1 && oy > pipe - 1 && a.k !== '가로' && b.k !== '가로') out.push({ lv: 'info', tx: `코너 ${i + 1}: ${byIdx[i].name} ${pl(a.k)}와 ${byIdx[i + 1].name} ${pl(b.k)}는 같은 자리 → 1본으로 같이 사용` });
-      else if (ox > 0.5 && oy > 0.5) out.push({ lv: 'warn', tx: `코너 ${i + 1}: ${byIdx[i].name} ${pl(a.k)}와 ${byIdx[i + 1].name} ${pl(b.k)}가 겹침 (${f(ox)}×${f(oy)}mm) → 1본 공용 또는 한쪽 생략/이동` });
+      if (ox > pipe - 1 && oy > pipe - 1 && a.k !== '가로' && b.k !== '가로') out.push({ lv: 'info', tx: `코너 ${i + 1}: ${byIdx[i].name} ${pl(a.k)}와 ${byIdx[j].name} ${pl(b.k)}는 같은 자리 → 1본으로 같이 사용` });
+      else if (ox > 0.5 && oy > 0.5) out.push({ lv: 'warn', tx: `코너 ${i + 1}: ${byIdx[i].name} ${pl(a.k)}와 ${byIdx[j].name} ${pl(b.k)}가 겹침 (${f(ox)}×${f(oy)}mm) → 1본 공용 또는 한쪽 생략/이동` });
     }));
   }
   return out;
@@ -1176,16 +1256,18 @@ function planSVG(R, st) {
   // 코너 확대도: 전체 평면도에서는 스크린 두께가 몇 픽셀이라 맞물림이 안 보이므로 코너마다 실제 비율로 확대
   const byIdx = [...R.faces].sort((a, c) => a.idx - c.idx);
   let insets = '';
-  for (let i = 0; i < n - 1; i++) {
-    const s1 = segs[i], s2 = segs[i + 1], cn = ch.corners[i];
-    const Tm = Math.max(byIdx[i].T, byIdx[i + 1].T), S = Math.max(3.2 * Tm, 360);
+  const closed = !!ch.closed && n >= 3;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n, s1 = segs[i], s2 = segs[j], cn = ch.corners[i];
+    const Tm = Math.max(byIdx[i].T, byIdx[j].T), S = Math.max(3.2 * Tm, 360);
     const k = cn.type === 'in' ? 0.55 : -0.15;
-    const c = [s2.P0[0] + (s1.n[0] + s2.n[0]) * Tm * k, s2.P0[1] + (s1.n[1] + s2.n[1]) * Tm * k];
+    const P = pt(s1, s1.L, 0); // 코너 위치 = 면 i 끝 (ㅁ 마지막 코너도 같은 방식)
+    const c = [P[0] + (s1.n[0] + s2.n[0]) * Tm * k, P[1] + (s1.n[1] + s2.n[1]) * Tm * k];
     const fz = S / 16;
-    const capA = byIdx[i].A.stE, capB = byIdx[i + 1].A.stS;
+    const capA = byIdx[i].A.stE, capB = byIdx[j].A.stS;
     insets += `<div class="inset"><div class="svgbox"><svg viewBox="${c[0] - S / 2} ${-c[1] - S / 2} ${S} ${S}">${g}
       <text x="${c[0] - S / 2 + fz * 0.5}" y="${-c[1] - S / 2 + fz * 1.3}" font-size="${fz}" fill="#90caf9">코너 ${i + 1} 확대</text></svg></div>
-      <div class="note"><b>${esc(faces[i].name)}</b>: <span class="st-${capA.lv}">${esc(capA.tx)}</span><br><b>${esc(faces[i + 1].name)}</b>: <span class="st-${capB.lv}">${esc(capB.tx)}</span></div></div>`;
+      <div class="note"><b>${esc(faces[i].name)}</b>: <span class="st-${capA.lv}">${esc(capA.tx)}</span><br><b>${esc(faces[j].name)}</b>: <span class="st-${capB.lv}">${esc(capB.tx)}</span></div></div>`;
   }
   return `<div class="svgbox"><svg viewBox="${minX - padL} ${minY - pad - fs} ${maxX - minX + padL + padR} ${maxY - minY + 2 * pad + fs}">${g}</svg></div>
     ${insets ? `<div class="insets">${insets}</div>` : ''}
@@ -1230,7 +1312,7 @@ function pipeTable(r) {
     return `<div class="table-container"><table><thead><tr><th>No.</th><th>위치</th><th>가까운&nbsp;면<br><small>${esc(m.nbName)} 스크린 앞면에서</small></th><th>가까운&nbsp;면<br><small>${esc(m.nbName)} 코너 벽면에서</small></th><th>가까운&nbsp;면<br><small>${esc(farRef)}에서</small></th>${tp.need ? '<th>줄자</th>' : ''}<th>중심&nbsp;(참고)<br><small>${esc(m.nbName)} 스크린 앞면에서</small></th></tr></thead><tbody>
       ${list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.desc)}${i === 0 ? ' <small>(코너쪽)</small>' : ''}</td><td class="highlight">${f(p.dw - m.refOff - h)}</td><td>${f(p.dw - h)}</td><td>${f(L.Lraw - p.dw - h)}</td>${tp.need ? `<td class="tp">${tapeCell(tp.plan[i])}</td>` : ''}<td class="ref">${f(p.dw - m.refOff)}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="note">${esc(m.nbName)} 먼저 설치 후, <b>설치된 ${esc(m.nbName)} 스크린 앞면</b>에 줄자를 대고 파란 숫자로 잽니다. 숫자는 줄자를 댄 쪽에서 <b>가까운 파이프 면</b>까지 거리입니다(파이프 ${f(h * 2)}각). 오차는 바깥 끝(${esc(farRef)})에서 정리됩니다.</div>${tapeNote(tp, m.nbName + ' 스크린 앞면', farRef)}`;
+    <div class="note">${esc(m.nbName)} 먼저 설치 후, <b>설치된 ${esc(m.nbName)} 스크린 앞면</b>에 줄자를 대고 파란 숫자로 잽니다. 숫자는 줄자를 댄 쪽에서 <b>가까운 파이프 면</b>까지 거리입니다(파이프 ${f(h * 2)}각). ${m.both ? (m.fit === 'split' ? '양쪽 이웃이 모두 설치된 면이라 남는 길이는 양쪽 코너에 반씩 나눴습니다.' : `양쪽 이웃이 모두 설치된 면이라 ${esc(m.nbName)} 쪽 코너에 맞추고, 남는 길이는 ${esc(farRef)} 쪽에서 정리됩니다.`) : `오차는 ${esc(farRef)} 쪽에서 정리됩니다.`}</div>${tapeNote(tp, m.nbName + ' 스크린 앞면', farRef)}`;
   }
   const ref = r.main === 'A' ? [r.refs.aS, r.refs.aE] : [r.refs.bS, r.refs.bE];
   const h = num(state.common.pipe) / 2;
@@ -1247,7 +1329,7 @@ function faceResult(r, pipe) {
   const othRef = r.main === 'A' ? r.refs.bS : r.refs.aS;
   const dp = r.depth;
   const nPipe = (r.main === 'A' ? r.A : r.B).pipes.length;
-  const ord = r.order ? `<br><small style="color:${r.isBase ? 'var(--ok)' : 'var(--muted)'}">시공 ${r.order}순위${r.isBase ? ' (기준 면)' : ` (${esc(r.measure.nbName)} 다음)`}</small>` : '';
+  const ord = r.order ? `<br><small style="color:${r.isBase ? 'var(--ok)' : 'var(--muted)'}">시공 ${r.order}순위${r.isBase ? ' (기준 면)' : r.measure.both ? ` (양쪽 이웃 설치 후 · ${esc(r.measure.nbName)} 기준으로 잼)` : ` (${esc(r.measure.nbName)} 다음)`}</small>` : '';
   return `<div class="card"><h2><span>${esc(r.title)}${ord}</span><span class="badge-pill">${esc(r.mainLabel.split(' (')[0])} ${nPipe}본</span></h2>
     <div class="summary-grid">
       ${box(`캐비넷 외경 (${r.axis.A}×${r.axis.B})`, `${f(r.A.C)} × ${f(r.B.C)}`)}
@@ -1277,6 +1359,14 @@ function renderChain() {
     if (r.depth.clr < 0) alerts.push({ lv: 'err', tx: `${r.name}: 깊이 부족 — 파이프가 벽을 ${f(-r.depth.clr)}mm 파고듦` });
   });
   alerts.push(...pipeClashes(R, state));
+  const ch = state.chain;
+  if (ch.closed) {
+    if (R.cycle) alerts.push({ lv: 'err', tx: 'ㅁ 코너 마감이 한 방향으로 돌아가 시공 순서를 정할 수 없음 → 한 면이 양쪽 코너를 덮도록 바꾸세요' });
+    if (ch.faces.length === 4) [[0, 2], [1, 3]].forEach(([a, b]) => {
+      const fa = ch.faces[a], fb = ch.faces[b], dd = num(fa.L) - num(fb.L);
+      if (Math.abs(dd) > num(state.common.tol)) alerts.push({ lv: 'warn', tx: `마주 보는 ${fa.name}(${f(num(fa.L))})·${fb.name}(${f(num(fb.L))}) 길이 차이 ${f(Math.abs(dd))}mm → 벽이 직각이 아니거나 실측 확인 필요` });
+    });
+  }
   R.faces.forEach(r => { if (r.measure && r.measure.cornerType === 'in' && !r.measure.coverByBase && r.order === 2)
     alerts.push({ lv: 'warn', tx: `${r.name}: 먼저 시공하는 ${r.measure.nbName} 쪽을 덮도록 설정됨 → 코너 마감을 "${r.measure.nbName} 덮음"으로 바꾸는 것을 권장` }); });
   let h = `<div class="card"><h2>평면도 (위에서 본 모습)</h2>${planSVG(R, state)}
@@ -1367,7 +1457,7 @@ function renderPrintHead() {
   let rows = '';
   if (state.mode === 'chain') {
     const ch = state.chain;
-    rows = ch.faces.map((fc, i) => `<tr><td>${i + 1}. ${esc(fc.name)}</td><td>${f(num(fc.L))} × ${f(num(fc.H))}</td><td>${L(fc.cols)}</td><td>${L(fc.rows)}</td><td>${i < ch.corners.length ? (ch.corners[i].type === 'in' ? '내측' : '외측') + ' / ' + (ch.corners[i].method === 'miter' ? '45°' : esc((ch.corners[i].method === 'A' ? fc : ch.faces[i + 1]).name) + ' 덮음') : '-'}</td></tr>`).join('');
+    rows = ch.faces.map((fc, i) => `<tr><td>${i + 1}. ${esc(fc.name)}</td><td>${f(num(fc.L))} × ${f(num(fc.H))}</td><td>${L(fc.cols)}</td><td>${L(fc.rows)}</td><td>${i < ch.corners.length ? (ch.corners[i].type === 'in' ? '내측' : '외측') + ' / ' + (ch.corners[i].method === 'miter' ? '45°' : esc((ch.corners[i].method === 'A' ? fc : ch.faces[(i + 1) % ch.faces.length]).name) + ' 덮음') : '-'}</td></tr>`).join('');
     ['ceil', 'floor'].forEach(k => { const s = ch[k]; if (s.on) rows += `<tr><td>${k === 'ceil' ? '천장' : '바닥'}</td><td>깊이 ${f(num(s.depth))}</td><td>${L(s.cols)}</td><td>${L(s.rows)}</td><td>${s.method === 'wall' ? '벽이 덮음' : (k === 'ceil' ? '천장' : '바닥') + '이 덮음'}</td></tr>`; });
     rows = `<table><thead><tr><th>면</th><th>벽 길이×높이</th><th>가로 구성</th><th>세로 구성</th><th>다음 코너</th></tr></thead><tbody>${rows}</tbody></table>`;
   } else {
