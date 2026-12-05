@@ -37,7 +37,7 @@
     --ok-tint: rgba(52,199,89,.14); --err-tint: rgba(255,59,48,.1); --gray: #8e8e93;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif; }
-  body { background: var(--bg); color: var(--text); padding: 12px 14px 90px; line-height: 1.45; transition: background .2s, color .2s; -webkit-text-size-adjust: 100%; }
+  body { background: var(--bg); color: var(--text); padding: 12px 14px 90px; line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; transition: background .2s, color .2s; -webkit-text-size-adjust: 100%; }
   .container { max-width: 600px; margin: 0 auto; }
   .ico { width: 18px; height: 18px; flex-shrink: 0; vertical-align: middle; }
 
@@ -1512,14 +1512,14 @@ document.addEventListener('click', e => {
       state.chain = p.chain; Object.assign(state.common, p.common); break;
     }
     case 'addItem': { const l = getPath(state, d.path); const last = l[l.length - 1]; l.push({ s: last ? last.s : 500, c: 1 }); break; }
-    case 'delItem': { const l = getPath(state, d.path); if (l.length <= 1) return alert('최소 1개 규격은 있어야 합니다.'); l.splice(+d.idx, 1); break; }
+    case 'delItem': { const l = getPath(state, d.path); if (l.length <= 1) return alert('최소 1개 규격은 있어야 합니다.'); const x = l[+d.idx]; if (!confirm(`규격 ${+d.idx + 1} (${x.s} × ${x.c})을 삭제할까요?`)) return; l.splice(+d.idx, 1); break; }
     case 'addFace': {
       const last = ch.faces[ch.faces.length - 1];
       ch.faces.push(mkFace(`면${ch.faces.length + 1}`, 2000, last ? last.H : 2700, [it(500, 4)], clone(last ? last.rows : [it(500, 5)])));
       ch.corners.push({ type: 'in', method: 'A' }); break;
     }
     case 'delFace': {
-      const i = +d.idx; ch.faces.splice(i, 1);
+      const i = +d.idx; if (!confirm(`"${ch.faces[i].name}" 면을 삭제할까요? 이 면에 입력한 치수·규격·코너 설정이 사라집니다.`)) return; ch.faces.splice(i, 1);
       if (ch.corners.length) ch.corners.splice(Math.min(i, ch.corners.length - 1), 1);
       ['ceil', 'floor'].forEach(k => { ch[k].ref = Math.min(num(ch[k].ref), ch.faces.length - 1); });
       break;
