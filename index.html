@@ -19,21 +19,21 @@
 <style>
   /* iOS 시스템 색 기준 (receipt_report와 같은 계열) */
   :root, [data-theme="dark"] {
-    --primary: #0a84ff; --primary-tint: rgba(10,132,255,.16);
+    --primary: #409cff; --primary-tint: rgba(64,156,255,.16); --primary-fill: #0060df;
     --bg: #000000; --card-bg: #1c1c1e; --card-bg2: #2c2c2e;
-    --text: #ffffff; --text2: #d1d1d6; --muted: #8e8e93; --sep: #38383a; --border: #38383a; --head: #ffffff;
+    --text: #ffffff; --text2: #d1d1d6; --muted: #98989d; --sep: #38383a; --border: #38383a; --head: #ffffff;
     --input-bg: #2c2c2e; --btn: #2c2c2e; --th: #2c2c2e; --seg-bg: #1c1c1e; --seg-on: #636366; --seg-on-text: #ffffff;
-    --corner-bg: #1c1c1e; --corner-line: #0a84ff; --row-hi: #3a1d1b;
-    --ok: #30d158; --warn: #ff9f0a; --err: #ff453a; --info: #0a84ff; --shadow: rgba(0,0,0,.5);
+    --corner-bg: #1c1c1e; --corner-line: #409cff; --row-hi: #3a1d1b;
+    --ok: #30d158; --warn: #ff9f0a; --err: #ff453a; --info: #409cff; --shadow: rgba(0,0,0,.5);
     --ok-tint: rgba(48,209,88,.16); --err-tint: rgba(255,69,58,.16); --gray: #636366;
   }
   [data-theme="light"] {
-    --primary: #007aff; --primary-tint: rgba(0,122,255,.1);
+    --primary: #0062cc; --primary-tint: rgba(0,98,204,.1); --primary-fill: #0062cc;
     --bg: #f2f2f7; --card-bg: #ffffff; --card-bg2: #f2f2f7;
-    --text: #1c1c1e; --text2: #3a3a3c; --muted: #8e8e93; --sep: #e5e5ea; --border: #d1d1d6; --head: #1c1c1e;
+    --text: #1c1c1e; --text2: #3a3a3c; --muted: #636366; --sep: #e5e5ea; --border: #d1d1d6; --head: #1c1c1e;
     --input-bg: #f2f2f7; --btn: #f2f2f7; --th: #f2f2f7; --seg-bg: #e3e3e8; --seg-on: #ffffff; --seg-on-text: #1c1c1e;
-    --corner-bg: #ffffff; --corner-line: #007aff; --row-hi: #fdeceb;
-    --ok: #248a3d; --warn: #c93400; --err: #d70015; --info: #007aff; --shadow: rgba(0,0,0,.08);
+    --corner-bg: #ffffff; --corner-line: #0062cc; --row-hi: #fdeceb;
+    --ok: #1f7a35; --warn: #c93400; --err: #d70015; --info: #0062cc; --shadow: rgba(0,0,0,.08);
     --ok-tint: rgba(52,199,89,.14); --err-tint: rgba(255,59,48,.1); --gray: #8e8e93;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif; }
@@ -44,7 +44,7 @@
   /* 카드 */
   .card { background: var(--card-bg); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 2px var(--shadow); }
   h2 { font-size: 1.02rem; font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--head); }
-  h2 small { font-size: .74rem; font-weight: 500; }
+  h2 small { font-size: .75rem; font-weight: 500; }
   h3 { font-size: .9rem; font-weight: 700; margin: 18px 0 8px; color: var(--head); }
   .badge-pill { flex-shrink: 0; font-size: .76rem; font-weight: 700; color: var(--primary); background: var(--primary-tint); border-radius: 20px; padding: 3px 10px; white-space: nowrap; }
 
@@ -53,14 +53,14 @@
   .topbar .logo { width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0; }
   .topbar .ttl { flex: 1; min-width: 0; }
   h1 { font-size: 1.05rem; font-weight: 700; color: var(--text); line-height: 1.25; }
-  .author { display: block; font-size: .72rem; color: var(--muted); font-weight: 400; }
+  .author { display: block; font-size: .75rem; color: var(--muted); font-weight: 400; }
   .icon-btn { flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; border: none; background: var(--btn); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
   .icon-btn .ico { width: 20px; height: 20px; }
 
   /* 세그먼트 탭 */
   .tabs { display: flex; gap: 2px; margin-bottom: 14px; position: sticky; top: 0; z-index: 20; padding: 2px; border-radius: 10px; background: var(--seg-bg); box-shadow: 0 0 0 6px var(--bg); }
   .tab { flex: 1; padding: 7px 6px; font-size: .9rem; font-weight: 600; border-radius: 8px; border: none; background: transparent; color: var(--muted); cursor: pointer; line-height: 1.25; }
-  .tab small { font-size: .7rem; font-weight: 500; }
+  .tab small { font-size: .75rem; font-weight: 500; }
   .tab.on { background: var(--seg-on); color: var(--seg-on-text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 
   /* 사용 설명서 */
@@ -68,7 +68,8 @@
   .manual summary { cursor: pointer; font-weight: 600; font-size: .92rem; color: var(--text); list-style: none; display: flex; align-items: center; gap: 10px; padding: 13px 16px; }
   .manual summary .ico { color: var(--primary); }
   .manual summary::-webkit-details-marker { display: none; }
-  .manual summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .2s; }
+  .manual summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+  @media (prefers-reduced-motion: no-preference) { .manual summary::after { transition: transform .2s; } }
   .manual[open] summary::after { transform: rotate(-135deg); }
   .manual > :not(summary) { margin-left: 16px; margin-right: 16px; }
   .manual > :last-child { margin-bottom: 16px; }
@@ -81,7 +82,7 @@
   /* 입력 행: 왼쪽 라벨 / 오른쪽 입력, 행 사이 구분선 */
   .form-group { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--sep); }
   h2 + .form-group, .form-group:first-child, .corner .ttl + .form-group { border-top: none; }
-  .form-group label { font-size: .88rem; font-weight: 500; flex: 1; min-width: 0; color: var(--text); }
+  .form-group .lbl { font-size: .88rem; font-weight: 500; flex: 1; min-width: 0; color: var(--text); }
   .input-wrap { display: flex; align-items: center; flex-shrink: 0; max-width: 64%; }
   .has-unit { position: relative; }
   .has-unit .unit { position: absolute; right: 10px; pointer-events: none; }
@@ -111,7 +112,7 @@
   .btn { min-height: 40px; padding: 8px 14px; font-size: .86rem; font-weight: 600; border-radius: 10px; border: none; cursor: pointer; background: var(--btn); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   .btn:active, .icon-btn:active, .tab:active, .fab:active { opacity: .7; }
   .btn.sm { min-height: 32px; padding: 5px 12px; font-size: .78rem; border-radius: 8px; }
-  .btn.pri { background: var(--primary); color: #fff; }
+  .btn.pri { background: var(--primary-fill); color: #fff; }
   .btn.danger { background: var(--err-tint); color: var(--err); }
   .btn.del { width: 40px; height: 40px; min-height: 0; padding: 0; flex-shrink: 0; background: var(--err-tint); color: var(--err); }
   .btn.link { background: none; color: var(--primary); padding: 6px 0; min-height: 0; }
@@ -143,11 +144,11 @@
   /* 도면 */
   .svgbox { background: #141414; border-radius: 12px; margin-top: 10px; padding: 6px; }
   .svgbox svg { width: 100%; height: auto; display: block; max-height: 520px; }
-  .legend { font-size: .74rem; color: var(--muted); margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .legend { font-size: .75rem; color: var(--muted); margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 12px; }
   .legend i { display: inline-block; width: 12px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
   .insets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .insets .svgbox svg { max-height: 220px; }
-  .insets .note { margin-top: 4px; font-size: .72rem; }
+  .insets .note { margin-top: 4px; font-size: .75rem; }
 
   /* 경고 목록 */
   .alerts { list-style: none; font-size: .83rem; margin-top: 10px; }
@@ -158,7 +159,7 @@
 
   /* 표: 글자 줄바꿈 없이 가로 스크롤, No. 열 고정 */
   .table-container { overflow-x: auto; margin-top: 8px; border-radius: 10px; border: 1px solid var(--sep); -webkit-overflow-scrolling: touch; }
-  table { width: 100%; border-collapse: collapse; font-size: .84rem; text-align: center; }
+  table { width: 100%; border-collapse: collapse; font-size: .84rem; text-align: center; font-variant-numeric: tabular-nums; }
   th, td { padding: 9px 8px; white-space: nowrap; border-bottom: 1px solid var(--sep); }
   tbody tr:last-child td { border-bottom: none; }
   th { background: var(--th); font-weight: 600; font-size: .76rem; color: var(--text2); line-height: 1.35; white-space: normal; word-break: keep-all; min-width: 4.8em; }
@@ -172,19 +173,19 @@
   td.ref { font-size: .78rem; color: var(--muted); }
 
   /* 떠 있는 버튼 · 알림 */
-  .fab { position: fixed; right: 16px; bottom: 20px; z-index: 30; border: none; border-radius: 26px; padding: 13px 20px; font-size: .9rem; font-weight: 700; background: var(--primary); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; display: inline-flex; align-items: center; }
+  .fab { position: fixed; right: 16px; bottom: 20px; z-index: 30; border: none; border-radius: 26px; padding: 13px 20px; font-size: .9rem; font-weight: 700; background: var(--primary-fill); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; display: inline-flex; align-items: center; }
   .fab .badge { display: inline-block; margin-left: 8px; background: #ff3b30; color: #fff; border-radius: 10px; min-width: 20px; padding: 0 6px; font-size: .76rem; line-height: 20px; text-align: center; }
   .toolbar { padding: 12px 16px; }
   .toolbar .namerow input { width: 100%; text-align: left; }
   .toolbar .btnrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-  .toolbar .btnrow .btn { flex-direction: column; gap: 3px; padding: 8px 2px; font-size: .74rem; min-height: 56px; }
+  .toolbar .btnrow .btn { flex-direction: column; gap: 3px; padding: 8px 2px; font-size: .75rem; min-height: 56px; }
   .toolbar .btnrow .btn .ico { width: 20px; height: 20px; }
   .toolbar .btnrow .btn:not(.pri) { color: var(--primary); }
   .toolbar .loadrow { display: flex; gap: 8px; margin-top: 10px; }
   .toolbar .loadrow select { flex: 1; min-width: 0; }
   .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: rgba(44,44,46,.95); color: #fff; padding: 10px 18px; border-radius: 20px; font-size: .85rem; z-index: 99; box-shadow: 0 4px 12px rgba(0,0,0,.3); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; text-align: center; }
   .toast.on { opacity: 1; }
-  .ver { font-size: .7rem; color: var(--muted); text-align: center; margin-top: 8px; }
+  .ver { font-size: .75rem; color: var(--muted); text-align: center; margin-top: 8px; }
   .print-only { display: none; }
   .print-head h1 { color: #000; font-size: 1.1rem; text-align: left; margin-bottom: 4px; }
   .print-head table { margin-top: 6px; }
@@ -218,8 +219,8 @@
   <div class="card topbar no-print"><img class="logo" src="icons/icon-192.png" alt=""><div class="ttl"><h1>LED 프레임 파이프 계산기</h1><small class="author">가이드삼정 김성혁</small></div><button class="icon-btn" data-act="theme" id="themeBtn" aria-label="밝기 모드 전환"></button></div>
   <div id="printHead" class="print-only print-head"></div>
   <div class="tabs">
-    <button class="tab" data-act="mode" data-mode="chain">면 조합<br><small>평면 · ㄱ · ㄷ · ㅁ · 천장/바닥</small></button>
-    <button class="tab" data-act="mode" data-mode="arc">곡면<br><small>플렉시블 · 꺾음</small></button>
+    <button class="tab" data-act="mode" data-mode="chain" aria-pressed="false">면 조합<br><small>평면 · ㄱ · ㄷ · ㅁ · 천장/바닥</small></button>
+    <button class="tab" data-act="mode" data-mode="arc" aria-pressed="false">곡면<br><small>플렉시블 · 꺾음</small></button>
   </div>
   <div id="toolbar" class="no-print"></div>
   <details class="card manual">
@@ -353,7 +354,7 @@
   <div id="form"></div>
   <div id="results"></div>
   <div class="no-print" style="text-align:center;margin:16px 0 30px"><button class="btn sm" data-act="reset">전체 초기화</button><div class="ver" id="ver"></div></div>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status"></div>
   <button id="fab" class="fab no-print" data-act="jump">결과 보기 ↓</button>
 </div>
 
@@ -477,7 +478,7 @@ function defaultState() {
   const p = PRESETS.flat.make();
   return { mode: 'chain', common: { ...DEFAULT_COMMON, ...p.common }, chain: p.chain, arc: clone(DEFAULT_ARC) };
 }
-const APP_VERSION = '2.10';
+const APP_VERSION = '2.11';
 const LS_KEY = 'ledFrameCalc.v2';
 const LS_PROJ = 'ledFrameCalc.projects';
 // 저장본/공유본을 현재 구조에 맞게 보정
@@ -904,18 +905,19 @@ function computeArc(st) {
 /* =========================================================
  * 3. 폼 렌더링
  * ========================================================= */
-const field = (label, ctrl, unit = '') => `<div class="form-group"><label>${label}</label><div class="input-wrap${unit ? ' has-unit' : ''}">${ctrl}${unit ? `<span class="unit">${unit}</span>` : ''}</div></div>`;
+const field = (label, ctrl, unit = '') => `<label class="form-group"><span class="lbl">${label}</span><span class="input-wrap${unit ? ' has-unit' : ''}">${ctrl}${unit ? `<span class="unit">${unit}</span>` : ''}</span></label>`;
+const lvTag = lv => (lv === 'err' ? '<b>오류</b> · ' : lv === 'warn' ? '<b>주의</b> · ' : '');
 const hint = s => `<div class="form-hint">${s}</div>`;
 const numIn = (path, v, ph = '') => `<input type="number" data-bind="${path}" data-num="1" value="${esc(v)}" placeholder="${ph}">`;
-const txtIn = (path, v) => `<input type="text" data-bind="${path}" value="${esc(v)}">`;
+const txtIn = (path, v, name = '') => `<input type="text" data-bind="${path}" value="${esc(v)}"${name ? ` aria-label="${esc(name)}"` : ''}>`;
 const sel = (path, v, opts, isNum = false) => `<select data-bind="${path}" ${isNum ? 'data-num="1"' : ''}>${opts.map(([k, l]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const chk = (path, v, label) => `<label class="check"><input type="checkbox" data-bind="${path}" ${v ? 'checked' : ''}>${label}</label>`;
 function listEd(path, list, sizeLabel, cntLabel) {
   return list.map((x, i) => `<div class="dynamic-row">
-      <input type="number" data-bind="${path}.${i}.s" data-num="1" value="${esc(x.s)}" placeholder="${sizeLabel}(mm)">
+      <input type="number" data-bind="${path}.${i}.s" data-num="1" value="${esc(x.s)}" placeholder="${sizeLabel}(mm)" aria-label="규격 ${i + 1} ${sizeLabel}(mm)">
       <span class="x">×</span>
-      <input type="number" data-bind="${path}.${i}.c" data-num="1" value="${esc(x.c)}" placeholder="${cntLabel}">
-      <button class="btn del" data-act="delItem" data-path="${path}" data-idx="${i}" aria-label="삭제" title="삭제">${icon('x')}</button>
+      <input type="number" data-bind="${path}.${i}.c" data-num="1" value="${esc(x.c)}" placeholder="${cntLabel}" aria-label="규격 ${i + 1} ${cntLabel}">
+      <button class="btn del" data-act="delItem" data-path="${path}" data-idx="${i}" aria-label="규격 ${i + 1} 삭제" title="규격 ${i + 1} 삭제">${icon('x')}</button>
     </div>`).join('') + `<button class="btn link" data-act="addItem" data-path="${path}">${icon('plus')}규격 추가</button>`;
 }
 const END_OPTS = [['opening', '마감 면 (매립, 여백 균등)'], ['free', '벽 없음 (열린 끝)']];
@@ -947,7 +949,7 @@ function commonForm() {
 function faceForm(fc, i, n) {
   const p = `chain.faces.${i}`;
   return `<div class="card">
-    <div class="face-head"><span class="no">면 ${i + 1}</span>${txtIn(p + '.name', fc.name)}
+    <div class="face-head"><span class="no">면 ${i + 1}</span>${txtIn(p + '.name', fc.name, `면 ${i + 1} 이름`)}
       ${n > 1 && !state.chain.closed ? `<button class="btn sm danger" data-act="delFace" data-idx="${i}">면 삭제</button>` : ''}</div>
     ${field('벽 길이 (마감 전 벽면 기준 실측)', numIn(p + '.L', fc.L), 'mm')}
     ${field('높이 (바닥~천장 또는 마감 면)', numIn(p + '.H', fc.H), 'mm')}
@@ -992,7 +994,7 @@ function cornerFig(cn, A, B) {
     }
     g += `<text x="${W + T + 8}" y="${E - 8}" font-size="11" fill="#ddd">${esc(A)}</text>`;
     g += `<text x="${E - 4}" y="${W + T + 16}" font-size="11" fill="#ddd" text-anchor="end">${esc(B)}</text>`;
-    g += `<text x="80" y="88" font-size="9" fill="#777" text-anchor="middle">관람측</text>`;
+    g += `<text x="80" y="88" font-size="9" fill="#9a9a9a" text-anchor="middle">관람측</text>`;
   } else {
     // 외측: 기둥은 오른쪽 아래, 스크린은 바깥(왼쪽·위)
     const P = 50;
@@ -1124,7 +1126,7 @@ function renderToolbar() {
 
 function renderForm() {
   renderToolbar();
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  document.querySelectorAll('.tab').forEach(b => { const on = b.dataset.mode === state.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $('#form').innerHTML = commonForm() + (state.mode === 'chain' ? chainForm() : arcForm());
 }
 
@@ -1372,7 +1374,7 @@ function renderChain() {
   R.faces.forEach(r => { if (r.measure && r.measure.cornerType === 'in' && !r.measure.coverByBase && r.order === 2)
     alerts.push({ lv: 'warn', tx: `${r.name}: 먼저 시공하는 ${r.measure.nbName} 쪽을 덮도록 설정됨 → 코너 마감을 "${r.measure.nbName} 덮음"으로 바꾸는 것을 권장` }); });
   let h = `<div class="card"><h2>평면도 (위에서 본 모습)</h2>${planSVG(R, state)}
-    <ul class="alerts">${alerts.length ? alerts.map(a => `<li class="st-${a.lv}">${esc(a.tx)}</li>`).join('') : '<li class="st-ok">모든 끝단·코너가 허용 오차 안에 들어옵니다.</li>'}</ul>
+    <ul class="alerts">${alerts.length ? alerts.map(a => `<li class="st-${a.lv}">${lvTag(a.lv)}${esc(a.tx)}</li>`).join('') : '<li class="st-ok">모든 끝단·코너가 허용 오차 안에 들어옵니다.</li>'}</ul>
     <div class="note">코너 규칙 — 내측(덮는 면): 상대 스크린 <b>앞면선에서 겹침만큼 뒤(T−겹침)</b>까지 진행 / 내측(맞대는 면): 상대 <b>앞면선(T)</b>에서 시작 / 외측(덮는 면): 벽 모서리 밖으로 상대 T만큼 / 외측(맞대는 면): 덮는 면 뒷면까지(T−t). 각 수치는 해당 코너 벽면에서 잰 값입니다.</div></div>`;
   h += all.map(r => faceResult(r, pipe)).join('');
   $('#results').innerHTML = h;
@@ -1408,7 +1410,7 @@ function arcSVG(r) {
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const M = Math.max(maxX - minX, maxY - minY), pad = M * 0.05;
   g += `<text x="${(minX + maxX) / 2}" y="${maxY + pad * 0.9 + fs}" font-size="${fs}" fill="#888" text-anchor="middle">▼ 관람측</text>`;
-  g = `<text x="${(minX + maxX) / 2}" y="${minY - pad * 0.4}" font-size="${fs * 0.8}" fill="#666" text-anchor="middle">▲ 벽쪽</text>` + g;
+  g = `<text x="${(minX + maxX) / 2}" y="${minY - pad * 0.4}" font-size="${fs * 0.8}" fill="#9a9a9a" text-anchor="middle">▲ 벽쪽</text>` + g;
   return `<div class="svgbox"><svg viewBox="${minX - pad} ${minY - pad - fs} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad + fs * 2.2}">${g}</svg></div>
     <div class="legend"><span><i style="background:#4fc3f7"></i>스크린 앞면</span><span><i style="background:#ff9800"></i>파이프</span><span><i style="background:#ff5252"></i>구간 경계 파이프</span><span><i style="background:#bbb"></i>기준선</span></div>`;
 }
@@ -1433,7 +1435,7 @@ function renderArc() {
       ${box(`파이프 1본 길이 (세로, 스크린 ${f(B.C)} − 양끝 들임)`, `${f(Math.max(0, B.C - B.inS - B.inE))} mm`, 'highlight')}
       ${stBox('하단', B.stS)}${stBox('상단', B.stE)}
     </div>
-    ${r.warns.length ? `<ul class="alerts">${r.warns.map(w => `<li class="st-${w.lv}">${esc(w.tx)}</li>`).join('')}</ul>` : ''}
+    ${r.warns.length ? `<ul class="alerts">${r.warns.map(w => `<li class="st-${w.lv}">${lvTag(w.lv)}${esc(w.tx)}</li>`).join('')}</ul>` : ''}
     ${arcSVG(r)}
     <h3>세로 파이프 표시 (${state.arc.dir === 'h' ? '2열, 벤딩 파이프 뒤' : '1열'})</h3>
     <div class="table-container"><table><thead><tr><th>No.</th><th>위치</th><th>구간</th><th>앞 왼쪽 모서리<br><small>X / Y</small></th><th>앞 오른쪽 모서리<br><small>X / Y</small></th>${tpA.need ? '<th>왼쪽 X 줄자</th>' : ''}<th>방향 각도<br><small>기준선 대비</small></th><th>중심&nbsp;(참고)<br><small>X / Y</small></th><th>화면 따라<br>잰 길이</th><th>꺾임</th></tr></thead><tbody>
@@ -1569,7 +1571,7 @@ function updateThemeUI() {
 }
 // 결과 ↔ 입력 오가기 버튼
 function resultsTop() { const r = $('#results'); return r ? r.getBoundingClientRect().top + scrollY - 60 : 0; }
-function jumpToggle() { scrollTo({ top: scrollY + 200 < resultsTop() ? resultsTop() : 0, behavior: 'smooth' }); }
+function jumpToggle() { scrollTo({ top: scrollY + 200 < resultsTop() ? resultsTop() : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
 function updateFab() {
   const b = $('#fab'); if (!b) return;
   const inResults = scrollY + 200 >= resultsTop();
