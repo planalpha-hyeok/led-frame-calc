@@ -490,7 +490,7 @@ function defaultState() {
   const p = PRESETS.flat.make();
   return { mode: 'chain', common: { ...DEFAULT_COMMON, ...p.common }, chain: p.chain, arc: clone(DEFAULT_ARC) };
 }
-const APP_VERSION = '2.15';
+const APP_VERSION = '2.16';
 const LS_KEY = 'ledFrameCalc.v2';
 const LS_PROJ = 'ledFrameCalc.projects';
 // 저장본/공유본을 현재 구조에 맞게 보정
@@ -511,20 +511,82 @@ function normalizeState(s) {
   s.projectName = s.projectName || '';
   return s;
 }
+// 저장본의 3-way merge: 서버/기기에서 같은 이름을 다르게 바꾼 경우 두 버전 모두 보존.
+function canonical(v) {
+  if (v === undefined) return '';
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+  return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+}
+function sameWorksheet(a, b) {
+  return a === undefined || b === undefined ? a === b : canonical(a.state) === canonical(b.state);
+}
+function mergeWorksheets(base, local, remote) {
+  const out = Object.create(null), conflicts = [];
+  const keys = [...new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])];
+  for (const name of keys) {
+    const get = (p,k) => Object.prototype.hasOwnProperty.call(p,k) ? p[k] : undefined;
+    const a = get(base,name), l = get(local,name), r = get(remote,name);
+    if (sameWorksheet(l, r)) { if (l) out[name] = clone((l.savedAt || 0) >= (r.savedAt || 0) ? l : r); }
+    else if (sameWorksheet(a, l)) { if (r) out[name] = clone(r); }
+    else if (sameWorksheet(a, r)) { if (l) out[name] = clone(l); }
+    else if (!l || !r) { out[name] = clone(l || r); }
+    else { out[name] = clone(l); conflicts.push([name, r]); }
+  }
+  for (const [name, r] of conflicts) {
+    const baseName = name.slice(0, 200) + ' (동기화 충돌)';
+    let copyName = baseName, i = 2;
+    const sameCopy = n => {
+      const c = clone(r); c.state.projectName = n; return sameWorksheet(out[n], c);
+    };
+    while (Object.prototype.hasOwnProperty.call(out, copyName) && !sameCopy(copyName)) copyName = baseName + ' ' + i++;
+    if (!Object.prototype.hasOwnProperty.call(out, copyName)) {
+      const copy = clone(r); copy.state.projectName = copyName; out[copyName] = copy;
+    }
+  }
+  return { projects: out, conflicts: conflicts.length };
+}
+function readScope() { try { return localStorage.getItem('ledFrameCalc.scope') || ''; } catch (e) { return ''; } }
+let projectScope = readScope();
+function scopedKey(key, owner = projectScope) { return owner ? key + '.owner.' + encodeURIComponent(owner) : key; }
+function readObject(key, fallback = null) {
+  const raw = localStorage.getItem(key);
+  return raw === null ? fallback : JSON.parse(raw);
+}
+function saveScopeState(owner) {
+  localStorage.setItem('ledFrameCalc.scope', owner);
+  projectScope = owner;
+}
+function switchProjectScope(owner, migrateLegacy = false) {
+  if (owner === projectScope) return;
+  // 이전 작업표는 그대로 두고, 처음 동의한 경우에만 기존 로컬 작업표를 복사한다.
+  if (!projectScope && migrateLegacy) {
+    const old = loadProjects(true);
+    const dest = readObject(scopedKey(LS_PROJ, owner), {});
+    const both = mergeWorksheets({}, old, dest).projects;
+    localStorage.setItem(scopedKey(LS_PROJ, owner), JSON.stringify(both));
+    if (!localStorage.getItem(scopedKey(LS_KEY, owner))) localStorage.setItem(scopedKey(LS_KEY, owner), JSON.stringify(state));
+  }
+  const next = normalizeState(readObject(scopedKey(LS_KEY, owner), null));
+  saveScopeState(owner);
+  state = next; activeSavedBaseline = null;
+}
+
 let state;
-try { state = normalizeState(JSON.parse(localStorage.getItem(LS_KEY))); } catch (e) { state = defaultState(); }
-const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} };
+try { state = normalizeState(JSON.parse(localStorage.getItem(scopedKey(LS_KEY)))); } catch (e) { state = defaultState(); }
+let activeSavedBaseline = null;
+const save = () => { try { localStorage.setItem(scopedKey(LS_KEY), JSON.stringify(state)); } catch (e) {} };
 
 /* ---------- 현장 저장 ---------- */
 function loadProjects(strict = false) {
   try {
-    const raw = localStorage.getItem(LS_PROJ);
+    const raw = localStorage.getItem(scopedKey(LS_PROJ));
     const p = raw === null ? {} : JSON.parse(raw);
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('invalid projects');
     return Object.assign(Object.create(null), p);
   } catch (e) { if (strict) throw e; return Object.create(null); }
 }
-function storeProjects(p) { localStorage.setItem(LS_PROJ, JSON.stringify(p)); }
+function storeProjects(p) { localStorage.setItem(scopedKey(LS_PROJ), JSON.stringify(p)); if (typeof scheduleProjectSync === 'function') scheduleProjectSync(); }
 
 /* ---------- 공유 링크 (입력값을 압축해서 주소 # 뒤에 담음) ---------- */
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -1139,7 +1201,12 @@ function renderToolbar() {
     ${names.length ? `<div class="loadrow"><select id="projList" aria-label="저장된 현장">${names.map(n => `<option value="${esc(n)}">${esc(n)} (${dt(projs[n].savedAt)})</option>`).join('')}</select>
       <button class="btn" data-act="projLoad">불러오기</button><button class="btn danger" data-act="projDel">삭제</button></div>`
       : '<div class="note">저장된 현장이 없습니다. 이름을 적고 저장을 누르세요.</div>'}
-    <button class="btn wide-sub" data-act="calOpen">${icon('calendar')}일정에서 가져오기</button>
+    <button class="btn wide-sub" id="calOpenBtn" data-act="calOpen">${icon('calendar')}내 LED 일정${scheduleUpdated ? ' (' + syncedSchedule.length + ')' : ''}</button>
+    <p class="note" id="scheduleSyncStatus" role="status">${esc(scheduleUpdated ? '일정 자동 갱신됨' : '일정 동기화 대기')}</p>
+    <p class="note" id="scheduleChange">${esc(scheduleNotice())}</p>
+    <button class="btn wide-sub" data-act="projSync">${syncEnabled() ? '작업표 지금 동기화' : '내 작업표 동기화 켜기'}</button>
+    <p class="note" id="projectSyncStatus" role="status">${esc(projectSyncStatus || (syncEnabled() ? '본인 작업표 자동 동기화' : '기기 내 저장'))}</p>
+    ${syncEnabled() ? '<button class="btn link" data-act="projSyncOff">자동 동기화 끄기</button>' : ''}
     ${installPrompt ? `<button class="btn" style="width:100%;margin-top:10px;color:var(--primary)" data-act="install">${icon('download')}앱으로 설치 (홈 화면)</button>` : ''}
   </div>`;
 }
@@ -1548,22 +1615,33 @@ document.addEventListener('click', e => {
     case 'projSave': {
       let name = (state.projectName || '').trim();
       if (!name) { name = (prompt('현장 이름을 입력하세요') || '').trim(); if (!name) return; state.projectName = name; }
-      const p = loadProjects();
-      if (p[name] && !confirm(`"${name}" 저장본을 덮어쓸까요?`)) return;
-      p[name] = { state: clone(state), savedAt: Date.now() }; storeProjects(p);
-      toast(`"${name}" 저장됨`); break;
+      try {
+        const p = loadProjects(true);
+        if (p[name]) {
+          const stale = syncEnabled() && (!activeSavedBaseline || activeSavedBaseline.name !== name || !sameWorksheet(activeSavedBaseline.record, p[name]));
+          if (stale) {
+            if (!confirm('다른 기기에서 변경되었을 수 있는 작업표입니다. 기존 저장본은 보존하고 복사본을 저장할까요?')) return;
+            name = unusedProjectName(p, name + ' (편집 복사본)');
+          } else if (!confirm(`"${name}" 저장본을 덮어쓸까요?`)) return;
+        }
+        const next = clone(state); next.projectName = name;
+        p[name] = { state: next, savedAt: Date.now() }; storeProjects(p);
+        state = next; activeSavedBaseline = {name,record:clone(p[name])};
+        toast(`"${name}" 저장됨`);
+      } catch (_) { toast('저장 실패 · 기존 저장본 유지'); return; }
+      break;
     }
     case 'projLoad': {
       const name = $('#projList')?.value, p = loadProjects();
       if (!name || !p[name]) return;
       if (!confirm(`"${name}"을(를) 불러올까요? 지금 입력 중인 값은 바뀝니다.`)) return;
-      state = normalizeState(clone(p[name].state)); state.projectName = name;
+      state = normalizeState(clone(p[name].state)); state.projectName = name; activeSavedBaseline = {name,record:clone(p[name])};
       toast(`"${name}" 불러옴`); break;
     }
     case 'projDel': {
-      const name = $('#projList')?.value, p = loadProjects();
+      const name = $('#projList')?.value; let p; try { p = loadProjects(true); } catch (_) { toast('저장본 읽기 오류'); return; }
       if (!name || !confirm(`"${name}" 저장본을 삭제할까요?`)) return;
-      delete p[name]; storeProjects(p); toast('삭제됨'); break;
+      try { delete p[name]; storeProjects(p); toast('삭제됨'); } catch (_) { toast('삭제 실패 · 기존 저장본 유지'); return; } break;
     }
     case 'projNew': if (!confirm('새 현장을 시작할까요? (저장 안 한 입력은 사라집니다)')) return; state = defaultState(); break;
     case 'arcPreset': state.arc.segs = ARC_PRESETS[d.key].segs(); break;
@@ -1574,9 +1652,14 @@ document.addEventListener('click', e => {
     case 'share': shareLink(); return;
     case 'print': renderPrintHead(); window.print(); return;
     case 'calOpen': openCalendar(); return;
+    case 'calRefresh': openCalendar(true); return;
+    case 'projSync': enableProjectSync(); return;
+    case 'projSyncOff': disableProjectSync(); return;
     case 'calClose': $('#calDlg').close(); return;
-    case 'calPick': calPick(+d.i); return;
-    case 'calUnlink': if (!confirm('이 휴대폰에서 일정 연동을 해제할까요? 다시 쓰려면 계산기 링크를 다시 열어야 합니다.')) return; setCalKey(null); $('#calDlg').close(); toast('일정 연동을 해제했습니다'); return;
+    case 'calPick': calSelect(+d.i); return;
+    case 'calFresh': calPick(+d.i); return;
+    case 'calSaved': openSavedWorksheet(d.name); return;
+    case 'calUnlink': if (!confirm('이 휴대폰에서 일정 연동을 해제할까요? 다시 쓰려면 계산기 링크를 다시 열어야 합니다.')) return; setCalKey(null); resetScheduleCache(); renderToolbar(); $('#calDlg').close(); toast('일정 연동을 해제했습니다'); return;
     case 'install': if (installPrompt) { installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; renderToolbar(); }); } return;
     default: return;
   }
@@ -1697,41 +1780,188 @@ function calDlg(html) {
   const d = $('#calDlg'); d.innerHTML = `<div class="cal-body">${html}</div><div class="cal-foot"><button class="btn" data-act="calClose">닫기</button></div>`;
   if (!d.open) d.showModal();
 }
-async function openCalendar() {
-  const k = calKey();
-  if (!k) {
-    return calDlg(`<h3>일정 연동이 필요합니다</h3><p class="note">관리자에게 <b>계산기 링크</b>를 받아 이 휴대폰에서 한 번 열어 주세요. 그다음부터는 이 버튼으로 LED 일정을 바로 불러옵니다.</p>`);
-  }
-  calDlg(`<h3>${esc(k.name)} 님 LED 일정</h3><p class="note" role="status">불러오는 중…</p>`);
-  let res, data;
+// 서버 데이터는 직원별 앱 키로 인증하고, 기기 저장본은 직원별로 분리한다.
+const PROJ_API = CAL_API.replace(/led_events$/, 'led_projects');
+const SYNC_FLAG = 'ledFrameCalc.syncEnabled';
+const SYNC_BASE = 'ledFrameCalc.syncBase';
+let syncTimer = null, syncRunning = false, syncAgain = false, projectSyncStatus = '';
+let syncedSchedule = [], scheduleUpdated = 0, scheduleRequest = null, scheduleError = '';
+async function syncFetch(url, options = {}) {
+  const ctrl = new AbortController(); const timeout = setTimeout(() => ctrl.abort(), 12000);
+  try { return await fetch(url, {...options, signal:ctrl.signal}); } finally { clearTimeout(timeout); }
+}
+function syncEnabled() {
+  try { return !!projectScope && calKey()?.name === projectScope && localStorage.getItem(scopedKey(SYNC_FLAG)) === '1'; }
+  catch (_) { return false; }
+}
+function sameSession(k, owner) {
+  const cur = calKey();
+  return projectScope === owner && cur?.name === k.name && cur?.key === k.key && syncEnabled();
+}
+function syncBadge() {
+  const p = $('#projectSyncStatus'); if (p) p.textContent = projectSyncStatus || (syncEnabled() ? '본인 작업표 자동 동기화' : '기기 내 저장');
+  const c = $('#scheduleSyncStatus'); if (c) c.textContent = scheduleUpdated ? '일정 갱신 ' + new Date(scheduleUpdated).toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'}) + (scheduleError ? ' · 이전 목록' : '') : scheduleError || (calKey() ? '일정 동기화 대기' : '일정 연동 필요');
+  const b = $('#calOpenBtn'); if (b) b.innerHTML = icon('calendar') + '내 LED 일정' + (scheduleUpdated ? ' (' + syncedSchedule.length + ')' : '');
+  const n = $('#scheduleChange'); if (n) n.textContent = scheduleNotice();
+}
+function scheduleNotice() {
+  const src = state.calSource; if (!src?.eventId || !scheduleUpdated) return '';
+  const g = syncedSchedule.find(e => e.id === src.eventId);
+  if (!g) return ''; // 조회 기간 밖/삭제/미검색을 구분할 수 없으므로 단정하지 않음
+  const p = parseLedEvent(g.desc), sc = p.screens[src.screen];
+  const value = sc ? sc.W + '×' + sc.H + 'mm' : '크기 정보 없음';
+  const date = g.from + (g.to && g.to !== g.from ? '~' + g.to : '');
+  const changed = [];
+  if (src.planned && canonical(src.planned) !== canonical({W:sc?.W ?? null,H:sc?.H ?? null,pitch:p.pitch ?? null})) changed.push('LED 규격/피치');
+  if (src.from && (src.from !== g.from || src.to !== g.to)) changed.push('일정 날짜');
+  if (changed.length) return changed.join('·') + ' 변경: ' + date + ' / ' + value + ' · 실측값은 그대로 유지됩니다.';
+  return '현재 일정: ' + date + ' / ' + value + ' · 현장 실측값은 자동 변경하지 않습니다.';
+}
+function scheduleProjectSync() {
+  if (!syncEnabled()) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncProjects(), 500);
+}
+async function syncProjects() {
+  if (!syncEnabled()) return;
+  if (syncRunning) { syncAgain = true; return; }
+  const k = calKey(), owner = projectScope, url = PROJ_API + '?name=' + encodeURIComponent(k.name);
+  syncRunning = true; projectSyncStatus = '작업표 동기화 중…'; syncBadge();
   try {
-    res = await fetch(`${CAL_API}?name=${encodeURIComponent(k.name)}`, { headers: { 'X-App-Key': k.key }, cache: 'no-store' });
-    data = await res.json().catch(() => ({}));
-  } catch (e) {
-    return calDlg(`<h3>일정을 불러오지 못했습니다</h3><p class="note">인터넷 연결을 확인한 뒤 다시 눌러 주세요.</p>`);
+    const headers = {'X-App-Key': k.key};
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await syncFetch(url, {headers, cache:'no-store'});
+      if (!sameSession(k, owner)) return;
+      if (!res.ok) throw Error(res.status === 503 || res.status === 404 ? '서버 동기화 준비 중 · 기기 저장 유지' : '연결 오류 · 기기 저장 유지');
+      const remote = await res.json();
+      if (!sameSession(k, owner)) return;
+      if (!Number.isInteger(remote.revision) || remote.revision < 0 || !validProjectMap(remote.projects)) throw Error('서버 응답 오류 · 기기 저장 유지');
+      const current = loadProjects(true);
+      if (!validProjectMap(current)) throw Error('기기 저장본 읽기 오류 · 기존 저장 유지');
+      const base = readObject(scopedKey(SYNC_BASE), {});
+      if (!validProjectMap(base)) throw Error('동기화 기록 오류 · 기존 저장 유지');
+      // null prototype avoids inherited-name collisions.
+      const map = o => Object.assign(Object.create(null), o);
+      const merged = mergeWorksheets(map(base), current, map(remote.projects));
+      const body = JSON.stringify({revision:remote.revision,projects:merged.projects});
+      if (new TextEncoder().encode(body).length > 1048576) throw Error('작업표 용량 초과 · 기기 저장 유지');
+      if (canonical(merged.projects) !== canonical(remote.projects)) {
+        const wr = await syncFetch(url, {method:'PUT',headers:{...headers,'Content-Type':'application/json'},body,cache:'no-store'});
+        if (!sameSession(k, owner)) return;
+        if (wr.status === 409) continue;
+        if (!wr.ok) throw Error('서버 저장 실패 · 기기 저장 유지');
+        const saved = await wr.json();
+        if (!Number.isInteger(saved.revision) || saved.revision < remote.revision) throw Error('서버 응답 오류 · 기기 저장 유지');
+      }
+      if (!sameSession(k, owner)) return;
+      // 요청 중 작성/저장한 값도 덮어쓰지 않고 다시 병합한다.
+      const now = loadProjects(true);
+      if (!validProjectMap(now)) throw Error('기기 저장본 읽기 오류 · 기존 저장 유지');
+      const latest = mergeWorksheets(current, now, merged.projects);
+      localStorage.setItem(scopedKey(LS_PROJ),JSON.stringify(latest.projects));
+      // base 갱신 실패 시 다음에는 보수적으로 재병합한다.
+      localStorage.setItem(scopedKey(SYNC_BASE),JSON.stringify(merged.projects));
+      if (canonical(latest.projects) !== canonical(merged.projects)) syncAgain = true;
+      projectSyncStatus = '작업표 동기화 완료' + (merged.conflicts || latest.conflicts ? ' · 충돌 복사본 보존' : '');
+      // 입력 중인 state 자체는 서버 값으로 교체하지 않는다.
+      if (canonical(now) !== canonical(latest.projects)) renderToolbar();
+      return;
+    }
+    projectSyncStatus = '다른 기기 변경 중 · 잠시 후 다시 시도';
+    syncAgain = true;
+  } catch (err) { projectSyncStatus = err?.message?.includes('·') ? err.message : '오프라인/동기화 실패 · 기기 저장 유지'; }
+  finally {
+    syncRunning = false; syncBadge();
+    if (syncAgain) { syncAgain = false; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncProjects(), 2000); }
   }
-  if (!res.ok) {
-    const msg = { bad_key: '연동 키가 맞지 않습니다. 관리자에게 계산기 링크를 다시 받아 열어 주세요.', not_linked: '구글 캘린더 연동이 안 되어 있습니다. 관리자에게 캘린더 연동 링크를 받아 먼저 연동해 주세요.', no_calendar: "'가이드삼정 일정' 캘린더를 찾지 못했습니다. 관리자에게 문의해 주세요.", disabled: '서버에서 이 기능이 꺼져 있습니다. 관리자에게 문의해 주세요.' }[data.error]
-      || `서버 오류(${res.status})입니다. 잠시 후 다시 눌러 주세요.`;
-    return calDlg(`<h3>일정을 불러오지 못했습니다</h3><p class="note">${esc(msg)}</p>`);
+}
+function validProjectMap(x) {
+  return !!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(v => v && typeof v.state === 'object' && v.state?.chain && v.state?.arc && Number.isFinite(v.savedAt));
+}
+function enableProjectSync() {
+  const k = calKey();
+  if (!k) { openCalendar(); return; }
+  if (syncEnabled()) { syncProjects(); return; }
+  if (!confirm(k.name + ' 님의 본인 작업표를 회사 서버에 저장·동기화합니다. 기기 저장은 유지됩니다. 기존 저장본이 본인 작업표인지 확인 후 진행하세요.')) return;
+  try {
+    switchProjectScope(k.name, true);
+    localStorage.setItem(scopedKey(SYNC_FLAG),'1');
+    renderForm(); renderResults(); syncProjects();
+  } catch(e) { toast('기기 저장 공간이 부족하거나 읽기 오류입니다. 기존 저장본은 유지합니다.'); }
+}
+function disableProjectSync() {
+  if (!confirm('자동 동기화를 끌까요? 기기와 서버에 저장된 작업표는 삭제되지 않습니다.')) return;
+  localStorage.removeItem(scopedKey(SYNC_FLAG)); clearTimeout(syncTimer);
+  projectSyncStatus = '자동 동기화 꺼짐 · 기기 저장'; renderToolbar();
+}
+function resetScheduleCache() { syncedSchedule = []; calEvents = []; scheduleUpdated = 0; scheduleError = ''; scheduleRequest = null; syncBadge(); }
+async function refreshSchedule(force = false) {
+  const k = calKey(); if (!k) return false;
+  if (!force && scheduleUpdated && Date.now() - scheduleUpdated < 5 * 60000) return true;
+  if (scheduleRequest) return scheduleRequest;
+  const same = () => { const c = calKey(); return c?.name === k.name && c?.key === k.key; };
+  const job = (async () => {
+    try {
+      const res = await syncFetch(CAL_API + '?name=' + encodeURIComponent(k.name), {headers:{'X-App-Key':k.key},cache:'no-store'});
+      const data = await res.json();
+      if (!same()) return false;
+      if (!res.ok || !Array.isArray(data.events)) throw Error('일정 연결 오류');
+      syncedSchedule = groupEvents(data.events); scheduleUpdated = Date.now(); scheduleError = ''; return true;
+    } catch (_) { if (same()) scheduleError = '일정 연결 실패'; return false; }
+    finally { if (same()) syncBadge(); }
+  })();
+  scheduleRequest = job;
+  try { return await job; } finally { if (scheduleRequest === job) scheduleRequest = null; }
+}
+function refreshOnVisible() {
+  if (document.visibilityState === 'hidden') return;
+  refreshSchedule(); syncProjects();
+}
+
+async function openCalendar(force = false) {
+  const k = calKey();
+  if (!k) return calDlg('<h3>일정 연동이 필요합니다</h3><p class="note">관리자에게 계산기 링크를 받아 열어 주세요.</p>');
+  if (!scheduleUpdated || force) {
+    calDlg('<h3>내 LED 일정</h3><p class="note" role="status">동기화 중…</p>');
+    await refreshSchedule(force);
   }
-  calEvents = groupEvents(data.events || []);
-  if (!calEvents.length) return calDlg(`<h3>LED 일정이 없습니다</h3><p class="note">지난 30일 ~ 앞으로 90일 일정 중 'LED'가 들어간 일정이 없습니다.</p>${calUnlinkBtn()}`);
-  calDlg(`<h3>${esc(k.name)} 님 LED 일정</h3><p class="note">지난 30일 ~ 앞으로 90일 · 일정별로 새 작업표를 저장합니다.</p>
-    <div class="cal-list">${calEvents.map((g, i) => {
-      const p = parseLedEvent(g.desc);
-      const sz = p.screens.length ? p.screens.map(s => `${s.W}×${s.H}${s.curved ? ' 커브드' : ''}`).join(' / ') : '크기 정보 없음';
-      return `<button class="cal-item" data-act="calPick" data-i="${i}"><b>${esc(g.title)}</b><span>${md(g.from)}${g.to !== g.from ? '~' + md(g.to) : ''} · ${esc(sz)}</span></button>`;
-    }).join('')}</div>${calUnlinkBtn()}`);
+  const cur = calKey(); if (cur?.name !== k.name || cur?.key !== k.key) return;
+  calEvents = syncedSchedule.slice(); // 목록을 표시한 동안 항목 순서를 고정한다.
+  const status = scheduleUpdated ? '마지막 갱신: ' + new Date(scheduleUpdated).toLocaleString('ko-KR') + (scheduleError ? ' · 최신화 실패, 이전 목록' : '') : '일정을 불러오지 못했습니다. 연결을 확인하세요.';
+  const rows = calEvents.map((g, i) => {
+    const p = parseLedEvent(g.desc);
+    const sz = p.screens.length ? p.screens.map(s => `${s.W}×${s.H}${s.curved ? ' 커브드' : ''}`).join(' / ') : '크기 정보 없음';
+    return `<button class="cal-item" data-act="calPick" data-i="${i}"><b>${esc(g.title)}</b><span>${md(g.from)}${g.to !== g.from ? '~' + md(g.to) : ''} · ${esc(sz)}</span></button>`;
+  }).join('');
+  calDlg(`<h3>${esc(k.name)} 님 LED 일정</h3><p class="note">${esc(status)}<br>일정 선택은 새 작업표를 만들며 기존 실측값을 변경하지 않습니다.</p><button class="btn" data-act="calRefresh">지금 갱신</button><div class="cal-list">${rows || '<p class="note">조회된 LED 일정 없음</p>'}</div>${calUnlinkBtn()}`);
 }
 // 계산기 링크(#calkey=이름~키)로 열리면 키 저장
-function readCalKeyHash() {
+async function readCalKeyHash() {
   const ck = location.hash.match(/^#calkey=([^~]+)~([0-9a-f]{32})$/);
   if (!ck) return;
-  const name = decodeURIComponent(ck[1]);
+  let name;
+  try { name = decodeURIComponent(ck[1]); } catch (_) { return; }
+  const old = calKey();
+  if (old?.name !== name || old?.key !== ck[2]) {
+    try {
+      const verified = await syncFetch(CAL_API + '?name=' + encodeURIComponent(name), {headers:{'X-App-Key':ck[2]},cache:'no-store'});
+      if (!verified.ok || location.hash !== ck[0]) { toast('일정 연동 링크를 확인하세요'); return; }
+    } catch (_) { toast('인터넷 연결 후 새 연동 링크를 다시 여세요'); return; }
+  }
+  if ((projectScope && projectScope !== name) || (old?.name && old.name !== name)) {
+    if (!confirm('다른 직원 계정으로 전환할까요? 이전 직원 작업표는 현재 기기에 별도 보관됩니다.')) return;
+    try {
+      if (!projectScope && old?.name) switchProjectScope(old.name, true);
+      switchProjectScope(name, false);
+    } catch (_) { toast('계정 전환 실패 · 기존 작업표 유지'); return; }
+  }
   setCalKey({ name, key: ck[2] });
+  resetScheduleCache();
+  projectSyncStatus = '';
+  refreshSchedule(true);
+  if (syncEnabled()) scheduleProjectSync();
+  renderForm(); renderResults();
   history.replaceState(null, '', location.pathname + location.search);
-  setTimeout(() => toast(`${name} 님 일정 연동을 저장했습니다. '일정에서 가져오기'를 누르세요`), 300);
+  setTimeout(() => toast(`${name} 님 일정 연동을 저장했습니다. 일정이 자동 갱신됩니다.`), 300);
 }
 addEventListener('hashchange', readCalKeyHash);
 const calUnlinkBtn = () => `<button class="btn link" data-act="calUnlink" style="margin-top:10px;color:var(--err)">이 휴대폰에서 일정 연동 해제</button>`;
@@ -1743,7 +1973,7 @@ function buildFromEvent(g, p, si) {
   const pr = PRESETS.flat.make();
   const st = { mode: 'chain', common: { ...DEFAULT_COMMON, ...pr.common }, chain: pr.chain, arc: clone(DEFAULT_ARC) };
   st.projectName = calProjectName(g, p.screens.length, si);
-  if (g.id) st.calSource = { eventId: g.id, screen: si };
+  if (g.id) st.calSource = { eventId: g.id, screen: si, planned: {W:sc?.W ?? null,H:sc?.H ?? null,pitch:p.pitch ?? null}, from:g.from, to:g.to };
   filled.push(`현장 이름: ${st.projectName}`);
   if (p.pitch) { st.common.pitch = p.pitch; filled.push(`픽셀 피치: P${p.pitch}`); }
   if (p.mount) { st.common.depthMode = p.mount; filled.push(`깊이 기준: ${p.mount === 'recess' ? '매립' : '벽부착'}`); } else todo.push('깊이 기준 (매립/벽부착)');
@@ -1773,6 +2003,28 @@ function buildFromEvent(g, p, si) {
 
 const calUl = (arr, cls = '') => `<ul class="cal-ul${cls}">${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 
+// 일정 선택 시 이미 저장한 본인 실측 작업표를 먼저 제시한다.
+function calSelect(i) {
+  const g = calEvents[i]; if (!g) return;
+  const p = loadProjects();
+  const names = Object.keys(p).filter(n => g.id && p[n]?.state?.calSource?.eventId === g.id);
+  if (!names.length) return calPick(i);
+  const buttons = names.map(n => `<button class="cal-item" data-act="calSaved" data-name="${esc(n)}"><b>${esc(n)}</b><span>기존 저장본 열기 (실측값 유지)</span></button>`).join('');
+  calDlg(`<h3>${esc(g.title)}</h3><p class="note">이미 저장한 작업표가 있습니다. 기존 값은 자동 변경되지 않습니다.</p><div class="cal-list">${buttons}</div><button class="btn" data-act="calFresh" data-i="${i}">새 작업표로 가져오기</button>`);
+}
+function openSavedWorksheet(name) {
+  let p; try { p = loadProjects(true); } catch (_) { toast('저장본 읽기 오류'); return; }
+  if (!p[name]) return;
+  if (hasUnsavedInput(p)) {
+    if (!confirm('현재 편집 중인 값은 별도 작업표로 보관하고 저장본을 열까요?')) return;
+    const old = clone(state), backup = unusedProjectName(p, (old.projectName || '현장') + ' (편집 백업)');
+    old.projectName = backup; p[backup] = {state:old,savedAt:Date.now()};
+    try { storeProjects(p); } catch (_) { toast('편집값 보관 실패 · 입력 유지'); return; }
+  }
+  state = normalizeState(clone(p[name].state)); state.projectName = name;
+  activeSavedBaseline = {name,record:clone(p[name])};
+  save(); $('#calDlg').close(); renderForm(); renderResults();
+}
 function calPick(i) {
   const g = calEvents[i]; if (!g) return;
   const p = parseLedEvent(g.desc);
@@ -1805,7 +2057,7 @@ function calPick(i) {
   });
   try { storeProjects(projs); }
   catch (e) { return calDlg('<h3>저장하지 못했습니다</h3><p class="note">기존 작업표와 입력값은 변경하지 않았습니다. 휴대폰 저장 공간을 확인하세요.</p>'); }
-  state = clone(rs[0].st); save(); renderForm(); renderResults();
+  state = clone(rs[0].st); activeSavedBaseline = {name:state.projectName,record:clone(projs[state.projectName])}; save(); renderForm(); renderResults();
   const note = backupName ? '<p class="note">편집 중이던 작업표 보관: ' + esc(backupName) + '</p>' : '';
   if (rs.length === 1) {
     return calDlg(`<h3>새 작업표를 저장했습니다</h3>${note}<p class="note"><b>채운 값</b></p>${calUl(rs[0].filled)}
@@ -1823,7 +2075,7 @@ window.addEventListener('beforeprint', renderPrintHead);
 
 (async function init() {
   $('#ver').textContent = `v${APP_VERSION} · 가이드삼정 김성혁`;
-  readCalKeyHash();
+  await readCalKeyHash();
   const m = location.hash.match(/^#s=(.+)$/);
   if (m) {
     try {
@@ -1833,9 +2085,16 @@ window.addEventListener('beforeprint', renderPrintHead);
     } catch (e) { setTimeout(() => toast('공유 링크를 읽지 못했습니다'), 300); }
     history.replaceState(null, '', location.pathname + location.search);
   }
+  const saved = loadProjects()[state.projectName];
+  if (saved && sameWorksheet(saved, {state})) activeSavedBaseline = {name:state.projectName,record:clone(saved)};
   updateThemeUI();
   $('#manualIco').innerHTML = icon('book');
   renderForm(); renderResults();
+  syncBadge(); refreshOnVisible();
+  addEventListener('online', refreshOnVisible);
+  document.addEventListener('visibilitychange', refreshOnVisible);
+  addEventListener('storage', e => { if (e.key === scopedKey(LS_PROJ)) scheduleProjectSync(); });
+  setInterval(refreshOnVisible, 5 * 60000);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
