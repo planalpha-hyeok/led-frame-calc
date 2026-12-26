@@ -490,7 +490,7 @@ function defaultState() {
   const p = PRESETS.flat.make();
   return { mode: 'chain', common: { ...DEFAULT_COMMON, ...p.common }, chain: p.chain, arc: clone(DEFAULT_ARC) };
 }
-const APP_VERSION = '2.14';
+const APP_VERSION = '2.15';
 const LS_KEY = 'ledFrameCalc.v2';
 const LS_PROJ = 'ledFrameCalc.projects';
 // 저장본/공유본을 현재 구조에 맞게 보정
@@ -516,7 +516,14 @@ try { state = normalizeState(JSON.parse(localStorage.getItem(LS_KEY))); } catch 
 const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} };
 
 /* ---------- 현장 저장 ---------- */
-function loadProjects() { try { return JSON.parse(localStorage.getItem(LS_PROJ)) || {}; } catch (e) { return {}; } }
+function loadProjects(strict = false) {
+  try {
+    const raw = localStorage.getItem(LS_PROJ);
+    const p = raw === null ? {} : JSON.parse(raw);
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('invalid projects');
+    return Object.assign(Object.create(null), p);
+  } catch (e) { if (strict) throw e; return Object.create(null); }
+}
 function storeProjects(p) { localStorage.setItem(LS_PROJ, JSON.stringify(p)); }
 
 /* ---------- 공유 링크 (입력값을 압축해서 주소 # 뒤에 담음) ---------- */
@@ -1600,7 +1607,8 @@ addEventListener('scroll', () => { clearTimeout(updateFab._t); updateFab._t = se
 document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input[type=number]')) setTimeout(() => { try { e.target.select(); } catch (_) {} }, 0); });
 
 async function shareLink() {
-  const code = await encodeState(state);
+  const shared = clone(state); delete shared.calSource; // 일정 식별자는 공유 링크에 포함하지 않는다.
+  const code = await encodeState(shared);
   const url = location.href.split('#')[0] + '#s=' + code;
   const title = `LED 프레임 계산 - ${state.projectName || '현장'}`;
   if (navigator.share) { try { await navigator.share({ title, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -1641,21 +1649,49 @@ function parseLedEvent(desc) {
   const dp = t.match(/함체[^\n]*?(\d{2,3})\s*mm/); if (dp) out.D = +dp[1];
   return out;
 }
-// 같은 제목(여러 날 설치)은 하나로 묶는다
-function groupEvents(evs) {
-  const g = new Map();
-  evs.forEach(e => {
-    const k = e.title || '(제목 없음)';
-    const d = (e.start || '').slice(0, 10);
-    if (!g.has(k)) g.set(k, { title: k, from: d, to: d, desc: e.description || '' });
-    const x = g.get(k);
-    if (d && d < x.from) x.from = d;
-    if (d && d > x.to) x.to = d;
-    if ((e.description || '').length > x.desc.length) x.desc = e.description;
-  });
-  return [...g.values()].sort((a, b) => (b.from > a.from ? 1 : -1));
+// 제목이 아니라 캘린더 이벤트 ID로 구분한다. ID가 없는 일정도 합치지 않는다.
+function eventDateRange(e) {
+  const from = String(e.start || '').slice(0, 10);
+  const end = String(e.end || '');
+  let to = end.slice(0, 10) || from;
+  // 구글 종일 일정의 종료일 및 자정 종료는 배타적 종료 시각이다.
+  if (to > from && (/^\d{4}-\d{2}-\d{2}$/.test(end) || /T00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.test(end))) {
+    const t = Date.parse(to + 'T00:00:00Z');
+    if (Number.isFinite(t)) to = new Date(t - 86400000).toISOString().slice(0, 10);
+  }
+  return { from, to: to < from ? from : to };
 }
-const md = s => (s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '');
+function groupEvents(evs) {
+  const seen = new Set(), rows = [];
+  for (const e of evs) {
+    if (!e || typeof e !== 'object') continue;
+    const id = typeof e.id === 'string' && e.id.trim() ? e.id : null;
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    rows.push({ id, title: String(e.title || '(제목 없음)'), ...eventDateRange(e),
+      start: String(e.start || ''), desc: String(e.description || '') });
+  }
+  return rows.sort((a, b) => b.start.localeCompare(a.start));
+}
+const md = s => s || '';
+function calProjectName(g, count, si) {
+  const dates = g.from ? ' [' + g.from + (g.to && g.to !== g.from ? '~' + g.to : '') + ']' : '';
+  return g.title + dates + (count > 1 ? ' (' + (si + 1) + '개소)' : '');
+}
+function unusedProjectName(projs, base) {
+  let name = base, i = 2;
+  while (Object.prototype.hasOwnProperty.call(projs, name)) name = base + ' (' + i++ + ')';
+  return name;
+}
+function sameCalendarScreen(st, g, si) {
+  return !!g.id && st?.calSource?.eventId === g.id && st.calSource.screen === si;
+}
+function hasUnsavedInput(projs) {
+  const name = state.projectName || '';
+  const current = JSON.stringify(normalizeState(clone(state)));
+  if (projs[name]?.state && current === JSON.stringify(normalizeState(clone(projs[name].state)))) return false;
+  return current !== JSON.stringify(normalizeState(defaultState()));
+}
 
 function calDlg(html) {
   const d = $('#calDlg'); d.innerHTML = `<div class="cal-body">${html}</div><div class="cal-foot"><button class="btn" data-act="calClose">닫기</button></div>`;
@@ -1681,7 +1717,7 @@ async function openCalendar() {
   }
   calEvents = groupEvents(data.events || []);
   if (!calEvents.length) return calDlg(`<h3>LED 일정이 없습니다</h3><p class="note">지난 30일 ~ 앞으로 90일 일정 중 'LED'가 들어간 일정이 없습니다.</p>${calUnlinkBtn()}`);
-  calDlg(`<h3>${esc(k.name)} 님 LED 일정</h3><p class="note">지난 30일 ~ 앞으로 90일 · 고르면 입력값을 채웁니다.</p>
+  calDlg(`<h3>${esc(k.name)} 님 LED 일정</h3><p class="note">지난 30일 ~ 앞으로 90일 · 일정별로 새 작업표를 저장합니다.</p>
     <div class="cal-list">${calEvents.map((g, i) => {
       const p = parseLedEvent(g.desc);
       const sz = p.screens.length ? p.screens.map(s => `${s.W}×${s.H}${s.curved ? ' 커브드' : ''}`).join(' / ') : '크기 정보 없음';
@@ -1706,7 +1742,8 @@ function buildFromEvent(g, p, si) {
   const filled = [], todo = [];
   const pr = PRESETS.flat.make();
   const st = { mode: 'chain', common: { ...DEFAULT_COMMON, ...pr.common }, chain: pr.chain, arc: clone(DEFAULT_ARC) };
-  st.projectName = g.title + (p.screens.length > 1 ? ` (${si + 1}개소)` : '');
+  st.projectName = calProjectName(g, p.screens.length, si);
+  if (g.id) st.calSource = { eventId: g.id, screen: si };
   filled.push(`현장 이름: ${st.projectName}`);
   if (p.pitch) { st.common.pitch = p.pitch; filled.push(`픽셀 피치: P${p.pitch}`); }
   if (p.mount) { st.common.depthMode = p.mount; filled.push(`깊이 기준: ${p.mount === 'recess' ? '매립' : '벽부착'}`); } else todo.push('깊이 기준 (매립/벽부착)');
@@ -1739,23 +1776,42 @@ const calUl = (arr, cls = '') => `<ul class="cal-ul${cls}">${arr.map(x => `<li>$
 function calPick(i) {
   const g = calEvents[i]; if (!g) return;
   const p = parseLedEvent(g.desc);
-  // 화면 1개: 지금 입력 화면에 바로 채운다
-  if (p.screens.length <= 1) {
-    const r = buildFromEvent(g, p, 0);
-    state = r.st; save(); renderForm(); renderResults();
-    return calDlg(`<h3>가져왔습니다</h3><p class="note"><b>채운 값</b></p>${calUl(r.filled)}
-      <p class="note"><b>직접 확인·입력할 값</b></p>${calUl(r.todo, ' st-warn')}`);
+  const rs = Array.from({ length: Math.max(1, p.screens.length) }, (_, k) => buildFromEvent(g, p, k));
+  let projs;
+  try { projs = loadProjects(true); }
+  catch (e) { return calDlg('<h3>기존 작업표를 읽지 못했습니다</h3><p class="note">기존 저장본을 보호하기 위해 가져오기를 중단했습니다.</p>'); }
+
+  const existing = Object.values(projs).some(v => rs.some((_, k) => sameCalendarScreen(v?.state, g, k)));
+  const backup = hasUnsavedInput(projs);
+  const collision = rs.some(r => Object.prototype.hasOwnProperty.call(projs, r.st.projectName));
+  if (existing || collision || backup) {
+    const messages = [];
+    if (existing || collision) messages.push('이미 저장된 작업표가 있습니다. 기존 실측값은 변경하지 않고 새 작업표로 저장합니다.');
+    if (backup) messages.push('현재 편집 중인 값도 별도 작업표로 보관합니다.');
+    if (!confirm(messages.join('\n') + '\n\n가져올까요?')) return;
   }
-  // 화면 여러 개소: 개소마다 별도 현장으로 저장하고 1개소를 연다
-  const rs = p.screens.map((_, k) => buildFromEvent(g, p, k));
-  const projs = loadProjects();
-  const dup = rs.map(r => r.st.projectName).filter(n => projs[n]);
-  if (dup.length && !confirm(`이미 저장된 현장이 있습니다.\n${dup.join('\n')}\n\n덮어쓸까요?`)) return;
+  let backupName = '';
   const now = Date.now();
-  rs.forEach((r, k) => { projs[r.st.projectName] = { state: clone(r.st), savedAt: now - k }; }); // 목록에 1개소부터 순서대로 보이게
-  try { storeProjects(projs); } catch (e) { return calDlg('<h3>저장하지 못했습니다</h3><p class="note">휴대폰 저장 공간이 부족할 수 있습니다.</p>'); }
+  if (backup) {
+    const old = clone(state);
+    backupName = unusedProjectName(projs, (old.projectName || '현장') + ' (편집 백업)');
+    old.projectName = backupName;
+    projs[backupName] = { state: old, savedAt: now - rs.length };
+  }
+  rs.forEach((r, k) => {
+    const name = unusedProjectName(projs, r.st.projectName);
+    r.st.projectName = name; r.filled[0] = '현장 이름: ' + name;
+    projs[name] = { state: clone(r.st), savedAt: now - k };
+  });
+  try { storeProjects(projs); }
+  catch (e) { return calDlg('<h3>저장하지 못했습니다</h3><p class="note">기존 작업표와 입력값은 변경하지 않았습니다. 휴대폰 저장 공간을 확인하세요.</p>'); }
   state = clone(rs[0].st); save(); renderForm(); renderResults();
-  calDlg(`<h3>${rs.length}개소를 각각 저장했습니다</h3>
+  const note = backupName ? '<p class="note">편집 중이던 작업표 보관: ' + esc(backupName) + '</p>' : '';
+  if (rs.length === 1) {
+    return calDlg(`<h3>새 작업표를 저장했습니다</h3>${note}<p class="note"><b>채운 값</b></p>${calUl(rs[0].filled)}
+      <p class="note"><b>직접 확인·입력할 값</b></p>${calUl(rs[0].todo, ' st-warn')}`);
+  }
+  calDlg(`<h3>${rs.length}개소를 각각 새로 저장했습니다</h3>${note}
     <p class="note">지금 화면에는 1개소가 열려 있습니다. 다른 개소는 위쪽 현장 목록에서 고른 뒤 "불러오기"를 누르세요.</p>
     ${calUl(rs.map((r, k) => `${r.st.projectName} · ${p.screens[k].W}×${p.screens[k].H}${p.screens[k].curved ? ' 커브드' : ''}`))}
     <p class="note"><b>공통으로 채운 값</b></p>${calUl(rs[0].filled.slice(1).filter(x => !x.startsWith('캐비넷')))}
